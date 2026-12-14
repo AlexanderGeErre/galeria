@@ -573,7 +573,7 @@ function montar(el, A){
   q('cl-e1').oninput = function(){ st.e1 = q('cl-e1').value.trim(); st.esc = null; vista(); };
   q('cl-e2').oninput = function(){ st.e2 = q('cl-e2').value.trim(); st.esc = null; vista(); };
   q('cl-wm').value = st.wm.pos; q('cl-wmt').value = st.wm.texto || '';
-  q('cl-wm').onchange = function(){ parar(); st.wm.pos = q('cl-wm').value; wmGuardar(st.wm); st.esc = null; vista(); };
+  q('cl-wm').onchange = function(){ parar(); st.wm.pos = q('cl-wm').value; wmGuardar(st.wm); if (st.wm.pos === 'none') { st.cierre = false; q('cl-ci').checked = false; q('cl-ci2').checked = false; st.fcr = false; q('cl-fc').checked = false; } st.esc = null; st.mix = null; vista(); };
   q('cl-wmt').onchange = function(){ st.wm.texto = q('cl-wmt').value.trim(); wmGuardar(st.wm); st.esc = null; vista(); };
   q('cl-ci2').onchange = function(){ st.cierre = q('cl-ci2').checked; q('cl-ci').checked = st.cierre; st.esc = null; vista(); };
   q('cl-ci').onchange = function(){ st.cierre = q('cl-ci').checked; q('cl-ci2').checked = st.cierre; st.esc = null; vista(); };
@@ -648,6 +648,7 @@ function montar(el, A){
     st.ocupado = false; q('cl-gen').disabled = false; q('cl-can').hidden = true; q('cl-pr').hidden = true; st.semilla = 1 + Math.floor(Math.random() * 9970); st.esc = null; vista();
   }
   q('cl-gen').onclick = generar;
+  if (st.wm.pos === 'none') { st.cierre = false; st.fcr = false; q('cl-ci').checked = false; q('cl-ci2').checked = false; q('cl-fc').checked = false; }
   aplicarTpl(); aplicarEvento(); cargarDemo();
   if (/iPhone|iPad|Android/i.test(navigator.userAgent)) { var nt0 = q('cl-av'); nt0.hidden = false; nt0.textContent = 'ℹ Desde el celular puedes ver la vista previa, pero para generar el MP4 usa Chrome o Edge en una computadora.'; }
   return { estado: st, generar: generar, liberar: function(){ parar(); try { ac && ac.close(); } catch (e) {} st.clips.forEach(function(c){ if (!c.demo) { try { URL.revokeObjectURL(c.url); } catch (e) {} } }); } };
