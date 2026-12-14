@@ -284,7 +284,7 @@ function planear1(o){
   if (o.cine && o.reels) {
     var Tr = T - C, dIni = Math.max(2 * beat, Math.round(2.6 / beat) * beat), dFinR = Math.max(3 * beat, Math.round(Math.min(5, Math.max(3.5, Tr * .08)) / beat) * beat), frR = (o.frases || []).filter(function(x){ return x && String(x).trim(); });
     var cardT = frR.length ? [Tr * .3, Tr * .62] : [], cdI = 0;
-    nuevo('rapido', 0, dIni, .9, false, { z0: 1, z1: 1.07, fx: .5, fy: .5 }); n2++;
+    nuevo('rapido', 0, dIni, .9, false, { z0: 1, z1: 1.07, fx: .5, fy: .5, inicio: true }); n2++;
     while (t < Tr - dFinR - .5) {
       if (cdI < cardT.length && cdI < frR.length && t >= cardT[cdI]) { tarjeta('tarjeta', Math.max(1.1, beat * 2), { texto: frR[cdI], fondo: cdI % 2 ? 'blanco' : 'negro', anim: 'difumina' }); cdI++; continue; }
       var enR = EN ? EN(t) : .5, pr = t / Tr, tgtR = cola.length ? (Tr - dFinR - t) / (cola.length + 0) : 1.8, baseR = Math.max(1.05, Math.min(2.4, tgtR)) * (pr < .1 || pr > .9 ? 1.1 : .88 + .3 * (1 - enR)), lenR = Math.max(Math.ceil(1 / beat), Math.round((baseR * (.8 + R() * .4)) / beat)) * beat;
@@ -547,6 +547,7 @@ async function crearEscena(o){
 
   function tituloFinal(cx, s, u){
     var d = s.dur, main = String(o.finalMain || '').toUpperCase(), top = String(o.finalTop || ''), sub = String(o.finalSub || ''), cr = (o.finalCreditos || []).join('   ·   ').toUpperCase();
+    if (!main && !top && !sub && !cr) return;
     cx.save(); cx.fillStyle = 'rgba(0,0,0,' + ((o.reels ? .26 : .42) * smooth(0, .5, u)).toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
     var fs = Math.round(W * .15); cx.font = '800 ' + fs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = '0px';
@@ -554,7 +555,7 @@ async function crearEscena(o){
     cx.font = '800 ' + fs + 'px ' + CFONT; var lh = fs * 1.02, y0 = H * .46 - lh * (ls.length - 1) / 2, pr = easeOut(clamp((u - .35) / 1.0, 0, 1)), cxl = W / 2 - wmx / 2 - fs * .1, xe = cxl + (wmx + fs * .2) * pr;
     // texto que se revela de izquierda a derecha con un destello en el borde
     cx.save(); cx.beginPath(); cx.rect(0, 0, xe, H); cx.clip(); cx.fillStyle = '#fff'; cx.shadowColor = 'rgba(255,255,255,.55)'; cx.shadowBlur = fs * .25; ls.forEach(function(l2, q5){ cx.fillText(l2, W / 2, y0 + q5 * lh); }); cx.restore();
-    if (pr > 0 && pr < 1) { var ga = Math.sin(pr * PI), g = cx.createRadialGradient(xe, y0 + lh * (ls.length - 1) / 2, 0, xe, y0 + lh * (ls.length - 1) / 2, W * .2); g.addColorStop(0, 'rgba(255,255,255,' + (.95 * ga).toFixed(3) + ')'); g.addColorStop(.3, 'rgba(180,215,255,' + (.35 * ga).toFixed(3) + ')'); g.addColorStop(1, 'rgba(180,215,255,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H); }
+    if (main && pr > 0 && pr < 1) { var ga = Math.sin(pr * PI), g = cx.createRadialGradient(xe, y0 + lh * (ls.length - 1) / 2, 0, xe, y0 + lh * (ls.length - 1) / 2, W * .2); g.addColorStop(0, 'rgba(255,255,255,' + (.95 * ga).toFixed(3) + ')'); g.addColorStop(.3, 'rgba(180,215,255,' + (.35 * ga).toFixed(3) + ')'); g.addColorStop(1, 'rgba(180,215,255,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H); }
     var a2 = easeOut(clamp((u - 1.3) / .7, 0, 1)), a3 = easeOut(clamp((u - 1.7) / .7, 0, 1));
     if (top) { cx.globalAlpha = a2; cx.fillStyle = '#F2C230'; cx.font = '700 ' + Math.round(W * .075) + 'px "Dancing Script","Great Vibes",cursive'; cx.fillText(top, W / 2, y0 - lh * .95); }
     if (sub) { cx.globalAlpha = a2; cx.fillStyle = '#F2C230'; var sfs = Math.round(W * .05); cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .004) + 'px'; var sw = cx.measureText(sub.toUpperCase()).width; if (sw > W * .84) { sfs = Math.floor(sfs * W * .84 / sw); cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; } cx.fillText(sub.toUpperCase(), W / 2, y0 + lh * (ls.length - 1) + lh * .98); }
@@ -563,6 +564,19 @@ async function crearEscena(o){
     // fugas de luz naranja que cruzan cada ~1.4 s y destello al final
     var ph = (u - 1.6) % 1.5; if (!o.reels && u > 1.6 && ph < .7) fugaLuz(cx, W, H, Math.sin(clamp(ph / .7, 0, 1) * PI) * .95, ph / .7, Math.floor((u - 1.6) / 1.5) + 31);
     var rest = d - u; if (!o.reels && rest < .45) { cx.fillStyle = 'rgba(255,196,96,' + (.9 * Math.sin(clamp(1 - rest / .45, 0, 1) * PI / 2)).toFixed(3) + ')'; cx.fillRect(0, 0, W, H); }
+  }
+  function tituloInicio(cx, s, u){
+    var main = String(o.finalMain || '').toUpperCase(), top = String(o.finalTop || ''), sub = String(o.finalSub || ''); if (!main && !top && !sub) return;
+    var a = easeOut(clamp(u / .55, 0, 1)) * clamp((s.dur - u) / .5, 0, 1); if (a <= .01) return;
+    cx.save(); cx.fillStyle = 'rgba(0,0,0,' + (.2 * a).toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
+    cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.globalAlpha = a; if (a < .98) cx.filter = 'blur(' + ((1 - a) * W * .012).toFixed(1) + 'px)';
+    var fs = Math.round(W * .15), ls = []; cx.font = '800 ' + fs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = '0px';
+    if (main) { ls = lineas(cx, main, fs, W * .86); var wmx = 0; ls.forEach(function(l2){ wmx = Math.max(wmx, cx.measureText(l2).width); }); if (wmx > W * .86) fs = Math.floor(fs * W * .86 / wmx); cx.font = '800 ' + fs + 'px ' + CFONT; }
+    var lh = fs * 1.02, y0 = H * .46 - lh * (Math.max(1, ls.length) - 1) / 2;
+    if (main) { cx.fillStyle = '#fff'; cx.shadowColor = 'rgba(0,0,0,.4)'; cx.shadowBlur = fs * .2; ls.forEach(function(l2, q5){ cx.fillText(l2, W / 2, y0 + q5 * lh); }); cx.shadowBlur = 0; }
+    if (top) { cx.fillStyle = '#F2C230'; cx.font = '700 ' + Math.round(W * .075) + 'px "Dancing Script","Great Vibes",cursive'; cx.fillText(top, W / 2, main ? y0 - lh * .95 : H * .46); }
+    if (sub) { var sfs = Math.round(W * .05); cx.fillStyle = '#F2C230'; cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .004) + 'px'; var sw = cx.measureText(sub.toUpperCase()).width; if (sw > W * .84) { sfs = Math.floor(sfs * W * .84 / sw); cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; } cx.fillText(sub.toUpperCase(), W / 2, main ? y0 + lh * (ls.length - 1) + lh * .98 : H * .46); }
+    cx.restore();
   }
   function pintarSeg(cx, k, t){
     var s = P.segs[k], fr = marco[k], u = t - s.start, p = clamp(u / s.dur, 0, 1); if (s.card) return pintarCard(cx, s, u, p, k); cx.save(); cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
@@ -601,7 +615,7 @@ async function crearEscena(o){
     if (s.crash && u >= 0 && u < .16) { cx.fillStyle = 'rgba(255,255,255,' + (.35 * Math.exp(-u / .05)).toFixed(3) + ')'; cx.fillRect(0, 0, W, H); }
     if (s.leak && u >= 0 && u < .7) fugaLuz(cx, W, H, Math.sin(clamp(u / .7, 0, 1) * PI) * .9, u / .7, k + 11);
     if (s.sec === 'calma') { var g = cx.createRadialGradient(W * .8, H * .18, 0, W * .8, H * .18, Math.max(W, H) * .8); var ga = .16 + .05 * Math.sin(t * 1.3); g.addColorStop(0, 'rgba(255,196,140,' + ga.toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,170,120,0)'); cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = g; cx.fillRect(0, 0, W, H); cx.restore(); }
-    if (s.titulo) tituloFinal(cx, s, u);
+    if (s.titulo) tituloFinal(cx, s, u); else if (s.inicio && o.reels) tituloInicio(cx, s, u);
     if (color) cx.drawImage(vig, 0, 0);
     if (s.glitch && u >= 0 && u < .1) microGlitch(cx, W, H, 1 - u / .1, k * 13 + 3);
     cx.restore();
@@ -705,6 +719,8 @@ var PERFILES = {
     pool: ['flash', 'zoom', 'barrido', 'fuga', 'golpe'], sfx: ['sparkle', 'swish', 'whip', 'hit'], leaks: .1, revelacion: true, musica: { escala: 'mayor', a1: 'cajita', a2: 'piano', a3: 'cajita', cuerdas: 1, bajo: 'sub', perc: 'suave', hit: 'bombo' } },
   baby: { ritmo: { lo: .9, hi: 2.3, largo: 3.2, pL: .16, rafaga: 0 }, fuentes: [{ f: '"Fredoka",Arial,sans-serif', w: '600' }, { f: '"Quicksand",Arial,sans-serif', w: '700' }, { f: '"Sacramento",cursive', w: '400' }, { f: '"Dancing Script",cursive', w: '700' }], cols: [['#ffd1dc', '#b5e3ff'], ['#fff3b0', '#ffc8dd'], ['#ffffff', '#c9e8d8']], n: 'Baby Shower', bpm: 95, fuente: '"Jost",Arial,sans-serif', peso: '700', filtro: 'saturate(1.05) contrast(.98) brightness(1.08)', tinte: 'rgba(255,215,230,.28)',
     pool: ['fundido', 'fuga', 'zoom', 'flash', 'barrido'], sfx: ['sparkle', 'swish', 'hit'], leaks: .1, musica: { escala: 'pent', a1: 'piano', a2: 'marimba', a3: 'piano', cuerdas: 0, bajo: 'sub', perc: 'suave', hit: 'suave' } },
+  cumple: { ritmo: { lo: 1, hi: 2.3, largo: 3, pL: .12, rafaga: 0 }, fuentes: [{ f: '"Fredoka",Arial,sans-serif', w: '600' }, { f: '"Quicksand",Arial,sans-serif', w: '700' }, { f: '"Dancing Script",cursive', w: '700' }], cols: [['#ffffff', '#ffd1dc'], ['#fff3b0', '#ffc8dd'], ['#ffffff', '#b5e3ff']], n: 'Cumpleaños infantil', bpm: 110, fuente: '"Jost",Arial,sans-serif', peso: '700', filtro: 'saturate(1.12) contrast(1.04) brightness(1.06)', tinte: 'rgba(255,225,200,.16)',
+    pool: ['fundido', 'flash', 'zoom', 'barrido', 'fuga'], sfx: ['sparkle', 'swish', 'hit'], leaks: .1, musica: { escala: 'mayor', a1: 'piano', a2: 'marimba', a3: 'piano', cuerdas: 0, bajo: 'sub', perc: 'suave', hit: 'suave' } },
   bautizo: { ritmo: { lo: 1.3, hi: 3, largo: 4, pL: .2, rafaga: 0 }, fuentes: [{ f: '"Cormorant Garamond",Georgia,serif', w: '600' }, { f: '"Playfair Display",Georgia,serif', w: '400' }, { f: '"Great Vibes",cursive', w: '400' }, { f: '"Cinzel",Georgia,serif', w: '500' }], cols: [['#ffffff', '#e9e4d6'], ['#fff8e1', '#d6e6f5'], ['#ffffff', '#f3e3c3']], n: 'Bautizo / Primera Comunión', bpm: 80, fuente: '"Cormorant Garamond",Georgia,serif', peso: '600', filtro: 'saturate(.98) contrast(1.02) brightness(1.1)', tinte: 'rgba(255,250,235,.3)',
     pool: ['fundido', 'flash', 'fuga', 'zoom'], sfx: ['sparkle', 'swish', 'hit'], leaks: .2, flashBlanco: true, musica: { escala: 'mayor', a1: 'piano', a2: 'piano', a3: 'piano', cuerdas: 0, pad: 1, bajo: 'sub', perc: 'ninguna', hit: 'suave' } },
   graduacion: { ritmo: { lo: .6, hi: 1.5, largo: 2.6, pL: .12, rafaga: 2 }, fuentes: [{ f: '"Anton",Impact,sans-serif', w: '400' }, { f: '"Bebas Neue",Impact,sans-serif', w: '400' }, { f: '"Oswald",Arial,sans-serif', w: '700' }, { f: '"Archivo Black",Arial,sans-serif', w: '400' }, { f: '"Alfa Slab One",serif', w: '400' }], cols: [['#ffd36b', '#ff8a00'], ['#ffffff', '#9ec5ff'], ['#f5f5f5', '#aab3c2'], ['#ffe27a', '#d4a017']], n: 'Graduación', bpm: 110, fuente: '"Arial Black",Impact,sans-serif', peso: '900', filtro: 'saturate(1.25) contrast(1.3) brightness(.95)', tinte: 'rgba(255,170,80,.22)',
