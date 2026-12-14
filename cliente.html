@@ -120,6 +120,8 @@ body.cp .tabs{top:auto}
 #visor .nm{bottom:auto;top:1.1rem;left:50%;transform:translateX(-50%);max-width:40%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 @media(max-width:600px){#visor img{inset:3.4rem 0 calc(5.2rem + env(safe-area-inset-bottom));height:calc(100% - 8.6rem - env(safe-area-inset-bottom))}#visor .nm{display:none}}
 #visor .pl,#visor .x{outline:none}
+.sh{position:absolute;left:10px;top:10px;height:36px;padding:0 .75rem;border-radius:999px;border:1px solid var(--a);background:rgba(250,248,245,.94);color:#2B2623;font-size:.8rem;cursor:pointer}.sh[aria-pressed=true]{background:var(--a);color:#fff}
+.f img,#visor img{-webkit-user-drag:none;-webkit-touch-callout:none;user-select:none}
 </style>
 </head>
 <body>
@@ -160,6 +162,7 @@ body.cp .tabs{top:auto}
   <div class="escs" id="escs" hidden></div>
   <div class="rej" id="rej"></div>
   <div class="barra" id="barraI" hidden><span id="cntI"></span><button class="btn" id="enviarI" type="button">Enviar pedido</button></div>
+  <div class="barra" id="barraS" hidden><span id="cntS"></span><button class="btn" id="enviarS" type="button">Compartir fotos</button></div>
   <div class="barra" id="barra" hidden><span id="cnt"></span><button class="btn" id="enviar" type="button">Enviar selección</button></div>
 </section>
 
@@ -225,7 +228,7 @@ body.cp .tabs{top:auto}
     window.scrollTo(0, 0); ajustarPortada();
   }
 
-  var escSel = '', imps = new Set(), acc = { t: '', c: '', s: '' }, codigo = '', G = null, E = null, fotos = [], favs = new Set(), tab = 'todas', lista = [], vi = 0;
+  var escSel = '', comp = new Set(), imps = new Set(), acc = { t: '', c: '', s: '' }, codigo = '', G = null, E = null, fotos = [], favs = new Set(), tab = 'todas', lista = [], vi = 0;
   function sel(){ return fotos.filter(function(f){ return f.tipo === 'selection'; }); }
   function fin(){ return fotos.filter(function(f){ return f.tipo === 'final'; }); }
   function puede(){ return G && G.seleccion; }
@@ -323,7 +326,7 @@ body.cp .tabs{top:auto}
   }
   function tarjetaFinal(f){
     var r = f.ancho && f.alto ? f.ancho + ' / ' + f.alto : '3 / 2';
-    return '<figure class="f' + (imps.has(f.id) ? ' imp' : '') + '" style="aspect-ratio:' + r + '"><img loading="lazy" data-ver="' + f.id + '" alt="" src="' + esc(url(f.t)) + '">' + (G.descargas ? '<a class="dl" href="' + esc(url(f.t, true)) + '" download aria-label="Descargar">' + DESCARGA + '</a>' : '') + (G.bloqueada ? '' : '<button class="pr" data-pr="' + f.id + '" aria-label="Marcar para imprimir" aria-pressed="' + imps.has(f.id) + '" type="button">' + PRINTER + '<span>Imprimir</span></button>') + '</figure>';
+    return '<figure class="f' + (imps.has(f.id) ? ' imp' : '') + '" style="aspect-ratio:' + r + '"><img loading="lazy" data-ver="' + f.id + '" alt="" src="' + esc(url(f.t)) + '">' + (G.descargas && navigator.canShare ? '<button class="sh" data-sh="' + f.id + '" aria-pressed="' + comp.has(f.id) + '" type="button">' + (comp.has(f.id) ? '✓ Para compartir' : 'Compartir') + '</button>' : '') + (G.descargas ? '<a class="dl" href="' + esc(url(f.t, true)) + '" download aria-label="Descargar">' + DESCARGA + '</a>' : '') + (G.bloqueada ? '' : '<button class="pr" data-pr="' + f.id + '" aria-label="Marcar para imprimir" aria-pressed="' + imps.has(f.id) + '" type="button">' + PRINTER + '<span>Imprimir</span></button>') + '</figure>';
   }
   function enEsc(f){ return !escSel || f.escena === escSel; }
   function conTitulos(arr, fn){
@@ -337,7 +340,9 @@ body.cp .tabs{top:auto}
   document.addEventListener('load', function(e){ var t = e.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.f')) t.classList.add('ld'); }, true);
   document.addEventListener('error', function(e){ var t = e.target; if (t && t.tagName === 'IMG' && t.closest && t.closest('.f')) t.classList.add('ld'); }, true);
   function pintar(){
-    var s = sel().filter(enEsc), fn = fin().filter(enEsc), mias = s.filter(function(f){ return favs.has(f.id); });
+    var fn = fin().filter(enEsc), s0 = sel().filter(enEsc), entregada = G.estado === 'delivered' && fin().length, finEsc = {}; fin().forEach(function(g){ finEsc[g.escena || ''] = 1; });
+    // Entregada: el cliente solo ve finales; la selección solo aparece en escenas que todavía no tienen finales
+    var s = entregada ? s0.filter(function(f){ return !finEsc[f.escena || '']; }) : s0, mias = s.filter(function(f){ return favs.has(f.id); });
     var tabs = (s.length || !(G.estado === 'delivered' && fn.length)) ? [['todas', 'Todas ' + s.length]] : [];
     if (puede() || favs.size) tabs.push(['favoritas', 'Favoritas ' + mias.length]);
     if (G.estado === 'delivered') tabs.push(['finales', 'Finales ' + fn.length]);
@@ -354,7 +359,7 @@ body.cp .tabs{top:auto}
     $('#rej').innerHTML = h;
     setTimeout(function(){ document.querySelectorAll('.f img').forEach(function(i){ if (i.complete) i.classList.add('ld'); }); }, 0);
     revelar();
-    $('#barra').hidden = !puede(); var enF = tab === 'finales' && G.estado === 'delivered'; $('#barraI').hidden = !enF; contarImp();
+    $('#barra').hidden = !puede(); var enF = tab === 'finales' && G.estado === 'delivered'; $('#barraI').hidden = !enF; contarImp(); $('#barraS').hidden = !(enF && comp.size); $('#cntS').textContent = comp.size + (comp.size === 1 ? ' foto para compartir' : ' fotos para compartir');
     $('#cnt').textContent = favs.size + (favs.size === 1 ? ' favorita' : ' favoritas');
     $('#enviar').disabled = !favs.size;
   }
@@ -422,6 +427,19 @@ body.cp .tabs{top:auto}
     } catch (e) {}
   }
   var vistos = {};
+  // Compartir solo las fotos que el cliente marcó (se envían como archivos, sin dar acceso a la galería)
+  async function compartirFotos(){
+    var ids = Array.from(comp).slice(0, 20), btn = $('#enviarS'); if (!ids.length) return;
+    btn.disabled = true; aviso('Preparando tus fotos…');
+    try {
+      var files = [];
+      for (var i = 0; i < ids.length; i++) { var f = fin().filter(function(x){ return x.id === ids[i]; })[0]; if (!f) continue; var r = await fetch(url(f.t, true)); if (!r.ok) throw new Error('x'); var b = await r.blob(); files.push(new File([b], (f.nombre || 'foto-' + (i + 1)).replace(/\.[a-z0-9]+$/i, '') + '.jpg', { type: b.type || 'image/jpeg' })); }
+      if (!files.length) throw new Error('x');
+      if (navigator.canShare && navigator.canShare({ files: files })) { await navigator.share({ files: files, title: G.titulo || 'Mis fotos' }); comp.clear(); pintar(); }
+      else aviso('Tu dispositivo no permite compartir fotos directamente. Usa el botón de descargar de cada foto y envíalas por WhatsApp.');
+    } catch (e) { if (!e || e.name !== 'AbortError') aviso('No se pudieron preparar las fotos. Inténtalo con menos fotos a la vez.'); }
+    btn.disabled = false;
+  }
   function compartirGaleria(){
     var enlace = location.href.split('#')[0], tit = G && G.titulo ? G.titulo : 'Mi galería';
     var contar = function(){ post('/api/client/event', { code: codigo, token: acc.t, scene: acc.s, visitor: visitor, kind: 'share' }).catch(function(){}); };
@@ -438,6 +456,8 @@ body.cp .tabs{top:auto}
     var vp = $('#vpr'); vp.hidden = !(G.estado === 'delivered' && f.tipo === 'final' && !G.bloqueada); if (!vp.hidden) { vp.dataset.pr = f.id; vp.setAttribute('aria-pressed', imps.has(f.id)); vp.innerHTML = PRINTER + '<span>Imprimir</span>'; }
     var dv = $('#vdl'); dv.hidden = !(G.descargas && f.tipo === 'final'); if (!dv.hidden) dv.href = url(f.t, true);
   }
+  document.addEventListener('contextmenu', function(e){ var im = e.target; if (im && im.tagName === 'IMG' && im.closest && im.closest('.f, #visor')) { var fo = fotos.filter(function(x){ return x.id === im.dataset.ver; })[0]; if (!(fo && fo.tipo === 'final' && G && G.descargas)) e.preventDefault(); } });
+  document.addEventListener('dragstart', function(e){ if (e.target && e.target.tagName === 'IMG') e.preventDefault(); });
   document.addEventListener('click', function(e){
     var t = e.target, el;
     if (t.closest('#compartir')) { compartirGaleria(); return; }
@@ -445,6 +465,8 @@ body.cp .tabs{top:auto}
     if ((el = t.closest('.co[data-fav]'))) { alternar(el.dataset.fav); return; }
     if ((el = t.closest('.pr[data-pr]'))) { alternarImp(el.dataset.pr); return; }
     if (t.closest('#enviarI')) { post('/api/client/print-send', { code: codigo, token: acc.t, scene: acc.s, visitor: visitor }).then(function(d){ if (!d.ok) throw new Error(d.error); aviso('Listo, recibí tu pedido de ' + d.cantidad + (d.cantidad === 1 ? ' foto' : ' fotos') + ' para imprimir. Te escribo para tamaños y precios.'); }).catch(function(){ aviso('No se pudo enviar el pedido. Inténtalo de nuevo.'); }); return; }
+    if ((el = t.closest('.sh[data-sh]'))) { var cid = el.dataset.sh; if (comp.has(cid)) comp.delete(cid); else comp.add(cid); pintar(); return; }
+    if (t.closest('#enviarS')) { compartirFotos(); return; }
     if (t.closest('#dtodas')) { bajarTodas(); return; }
     if ((el = t.closest('[data-esc]'))) { escSel = el.dataset.esc; pintar(); return; }
     if ((el = t.closest('[data-tab]'))) { tab = el.dataset.tab; pintar(); return; }

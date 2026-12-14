@@ -316,12 +316,13 @@ function segmentar(cnv){
 function montar(el, A){
   A = A || {};
   var aviso = A.aviso || function(t){ alert(t); };
-  var st = { clips: [], audio: null, bpm: 120, ini: 0, ocupado: false, cancelar: false, fmt: 'v', titulo: '', subtitulo: '', beatsEsc: 4, cierre: true, cine: false, frases: '', efectos: false, volM: 0.9, volE: 0.7, esc: null, fases: {}, tpl: 'tr', n1: '', e1: 'Novia', n2: '', e2: 'Novio', semilla: 1 + Math.floor(Math.random() * 9970), total: 45, alinear: true, marca: marcaGuardada(), cal: 'fhd', t: 0, play: false, caras: {}, mix: null, mixK: '' };
+  var st = { clips: [], audio: null, bpm: 120, ini: 0, ocupado: false, cancelar: false, fmt: 'v', titulo: '', subtitulo: '', beatsEsc: 4, cierre: true, cine: false, reels: false, frases: '', efectos: false, volM: 0.9, volE: 0.7, esc: null, fases: {}, tpl: 'tr', n1: '', e1: 'Novia', n2: '', e2: 'Novio', semilla: 1 + Math.floor(Math.random() * 9970), total: 45, alinear: true, marca: marcaGuardada(), cal: 'fhd', t: 0, play: false, caras: {}, mix: null, mixK: '' };
   st.ev = 'boda'; st.total = 30; st.bpm = 85; st.n2on = false; st.demo = false;
   var ETQ = { boda: ['Novia', 'Novio'], quince: ['Quinceañera', ''], revelacion: ['Mamá', 'Papá'], baby: ['Mamá', 'Papá'], bautizo: ['Bautizo', ''], graduacion: ['Graduada', 'Graduado'], otro: ['', ''] };
   st.e1 = ETQ.boda[0]; st.e2 = ETQ.boda[1];
   function PERFIL(){
     var b = root.Trailer && root.Trailer.PERFILES[st.ev]; if (!b || !st.cine) return b;
+    if (st.reels) return Object.assign({}, b, { cine: true, reels: true, fuentes: [{ f: '"Syne","Archivo Black",Arial,sans-serif', w: '800' }], cols: [['#ffffff', '#f2f2f2']], filtro: 'contrast(1.06) saturate(1.12) brightness(1.04)', tinte: 'rgba(255,214,170,.10)', pool: [], ritmo: { lo: 1.1, hi: 2.6, largo: 3, pL: .1, rafaga: 0 }, leaks: 0 });
     return Object.assign({}, b, { cine: true, fuentes: [{ f: '"Syne","Archivo Black",Arial,sans-serif', w: '800' }], cols: [['#ffffff', '#e8e8e8']], filtro: 'contrast(1.18) saturate(.9) brightness(.94)', tinte: 'rgba(255,150,80,.16)', pool: ['barrido', 'flash', 'zoom', 'glitch', 'golpe', 'crash'], ritmo: { lo: 1, hi: 2.1, largo: 3, pL: .08, rafaga: 0 }, leaks: 0 });
   }
   var EVS = Object.keys(root.Trailer ? root.Trailer.PERFILES : {}).map(function(k){ return [k, root.Trailer.PERFILES[k].n]; });
@@ -335,7 +336,7 @@ function montar(el, A){
   '<input type="text" id="cl-n2" class="cl-nm" maxlength="16" placeholder="Segundo nombre (opcional)" aria-label="Segundo nombre" hidden>' +
   '<button class="vs-chip" type="button" id="cl-n2b">+ Segundo nombre</button>' +
   '<span class="cl-g"><span class="cl-lb">Evento:</span><select class="cl-sel" id="cl-ev">' + EVS.map(function(e){ return '<option value="' + e[0] + '">' + e[1] + '</option>'; }).join('') + '</select></span>' +
-  '<span class="cl-g"><span class="cl-lb">Estilo:</span><select class="cl-sel" id="cl-es"><option value="0">Clásico</option><option value="1">Cinematográfico</option></select></span>' +
+  '<span class="cl-g"><span class="cl-lb">Estilo:</span><select class="cl-sel" id="cl-es"><option value="0">Clásico</option><option value="1">Cinematográfico</option><option value="2">Reels (1 minuto)</option></select></span>' +
   '<div id="cl-frw" hidden style="flex-basis:100%;margin-top:.5rem"><input id="cl-fr" class="pn-in" style="width:100%" placeholder="Frases de las tarjetas separadas por | (opcional). Ej: ALGO GRANDE | VIENE EN CAMINO | ¿ESTÁS LISTO?"></div>' +
   '<span class="cl-g"><span class="cl-lb">Duración:</span><select class="cl-sel" id="cl-dtot">' + DURS.map(function(d){ return '<option value="' + d + '">' + d + ' s</option>'; }).join('') + '</select></span>' +
   '<span class="cl-g"><span class="cl-lb">Música:</span><select class="cl-sel" id="cl-mus"><option value="auto">Sin música</option><option value="mia">Subir mi canción…</option></select></span>' +
@@ -369,12 +370,12 @@ function montar(el, A){
   }
   function dims(){ var f = FORMATOS.filter(function(x){ return x[0] === st.fmt; })[0] || FORMATOS[0], k = st.cal === '4k' ? 2 : st.cal === 'bor' ? 2 / 3 : 1; return [Math.round(f[2] * k), Math.round(f[3] * k)]; }
   function mmss(t){ t = Math.max(0, Math.round(t)); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
-  function resumenPlan(){ var P = st.esc && st.esc.plan; var nt = q('cl-nt'); nt.hidden = !(P && P.aviso); nt.textContent = P && P.aviso ? '⚠ ' + P.aviso : ''; q('cl-plan').textContent = P && st.cine ? 'Duración: ' + Math.round(P.total) + ' s · Cinematográfico: ' + P.segs.filter(function(x){ return x.sec === 'tarjeta'; }).length + ' tarjetas de texto · ' + P.nRapido + ' tomas (la más corta ' + Math.min.apply(null, P.segs.filter(function(x){ return x.sec === 'rapido'; }).map(function(x){ return x.dur; })).toFixed(2) + ' s) · Final con título' : P ? 'Duración: ' + Math.round(P.total) + ' s · Acto 1: ' + P.nIntro + ' clips lentos · Cuerpo: ' + P.nRapido + ' tomas (la más corta ' + P.u.toFixed(2) + ' s) · Acto 3: ' + P.nCalma + ' clips lentos + tarjeta · Versión ' + st.semilla : ''; }
+  function resumenPlan(){ var P = st.esc && st.esc.plan; var nt = q('cl-nt'); nt.hidden = !(P && P.aviso); nt.textContent = P && P.aviso ? '⚠ ' + P.aviso : ''; q('cl-plan').textContent = P && st.cine ? 'Duración: ' + Math.round(P.total) + ' s · Cinematográfico: ' + (function(n){ return n + (n === 1 ? ' tarjeta de texto' : ' tarjetas de texto'); })(P.segs.filter(function(x){ return x.sec === 'tarjeta'; }).length) + ' · ' + P.nRapido + ' tomas (la más corta ' + Math.min.apply(null, P.segs.filter(function(x){ return x.sec === 'rapido'; }).map(function(x){ return x.dur; })).toFixed(2) + ' s) · Final con título' : P ? 'Duración: ' + Math.round(P.total) + ' s · Acto 1: ' + P.nIntro + ' clips lentos · Cuerpo: ' + P.nRapido + ' tomas (la más corta ' + P.u.toFixed(2) + ' s) · Acto 3: ' + P.nCalma + ' clips lentos + tarjeta · Versión ' + st.semilla : ''; }
   function alerta(t){ var a = q('cl-av'); a.hidden = !t; a.textContent = t || ''; }
   function controles(){ var d = st.esc ? st.esc.duracion : duracionTotal(), sk = q('cl-t0'); if (document.activeElement !== sk) sk.value = d ? Math.round(st.t / d * 1000) : 0; q('cl-tm').textContent = mmss(st.t) + ' / ' + mmss(d); q('cl-play').textContent = st.play ? '❚❚' : '▶'; }
   function pintarOpc(){ var d = dims(); q('cl-dev').className = 'np-dev ' + st.fmt; q('cl-res').textContent = d[0] + ' × ' + d[1] + ' px'; el.querySelectorAll('[data-clf]').forEach(function(b){ b.classList.toggle('on', b.dataset.clf === st.fmt); }); el.querySelectorAll('[data-clq]').forEach(function(b){ b.classList.toggle('on', b.dataset.clq === st.cal); }); }
   function totalPedido(){ var T = st.total; if (st.audio) T = Math.min(T, Math.max(10, Math.floor(st.audio.dur - 1))); return T; }
-  function opcionesPlan(){ var pf = PERFIL(), pb = root.Trailer && root.Trailer.PERFILES[st.ev], nn = [st.n1, st.n2on || (pb && pb.nombres2) ? st.n2 : ''].filter(Boolean).join(' & '), mk = st.marca || {}; return { cine: !!st.cine, frases: String(st.frases || '').split('|'), finalTop: nn ? (pb ? pb.n : '') : '', finalMain: nn || (pb ? pb.n : ''), finalSub: 'Fotografía y video', finalCreditos: [mk.nombre || 'Alexander Ge Erre'], bpm: st.audio ? st.bpm : (pf ? pf.bpm : st.bpm), clips: st.clips, nombre1: st.n1, nombre2: st.n2on || (pf && pf.nombres2) ? st.n2 : '', cierre: st.cierre, semilla: st.semilla, total: totalPedido(), perfil: pf, musicaAuto: false, pulsos: pulsosPlan(), energia: energiaPlan(), esFuerte: fuertePlan() }; }
+  function opcionesPlan(){ var pf = PERFIL(), pb = root.Trailer && root.Trailer.PERFILES[st.ev], nn = [st.n1, st.n2on || (pb && pb.nombres2) ? st.n2 : ''].filter(Boolean).join(' & '), mk = st.marca || {}; return { cine: !!st.cine, reels: !!st.reels, frases: String(st.frases || '').split('|'), finalTop: nn ? (pb ? pb.n : '') : '', finalMain: nn || (pb ? pb.n : ''), finalSub: 'Fotografía y video', finalCreditos: [mk.nombre || 'Alexander Ge Erre'], bpm: st.audio ? st.bpm : (pf ? pf.bpm : st.bpm), clips: st.clips, nombre1: st.n1, nombre2: st.n2on || (pf && pf.nombres2) ? st.n2 : '', cierre: st.cierre, semilla: st.semilla, total: totalPedido(), perfil: pf, musicaAuto: false, pulsos: pulsosPlan(), energia: energiaPlan(), esFuerte: fuertePlan() }; }
   function ini0(){ var R = st.audio && st.audio.ritmo; if (!R || R.beats.length < 8) return null; var b = R.beats.find(function(t){ return t >= .1; }); return b == null ? 0 : b; }
   function pulsosPlan(){ var R = st.audio && st.audio.ritmo, i0 = ini0(); if (i0 == null) return null; return R.beats.filter(function(t){ return t >= i0; }).map(function(t){ return t - i0; }); }
   function energiaPlan(){ var R = st.audio && st.audio.ritmo, i0 = ini0(); if (i0 == null) return null; return function(t){ return root.Ritmo.energiaEn(R, i0 + t); }; }
@@ -400,8 +401,64 @@ function montar(el, A){
     try { await Promise.race([Promise.all(pf.fuentes.map(function(x){ return document.fonts.load(x.w + ' 40px ' + x.f.split(',')[0]); })), new Promise(function(r){ setTimeout(r, 5000); })]); } catch (e) {}
     fam.forEach(function(f){ FUENTES_OK[f] = 1; });
   }
+
+  /* ---------- Mejores momentos: puntúa cada medio segundo de cada clip (nitidez, luz, color, movimiento y, si carga, sonrisas) ---------- */
+  var FL = null, FLintento = false;
+  async function cargarSonrisas(){
+    if (FL || FLintento) return FL; FLintento = true;
+    try {
+      var V = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14', M = await import(V + '/vision_bundle.mjs');
+      var fs = await M.FilesetResolver.forVisionTasks(V + '/wasm');
+      FL = await M.FaceLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: 'modelos/face_landmarker.task' }, runningMode: 'IMAGE', numFaces: 3, outputFaceBlendshapes: true });
+    } catch (e) { FL = null; }
+    return FL;
+  }
+  async function puntuarClip(c, prog){
+    var W0 = 64, H0 = Math.max(16, Math.round(64 * c.h / c.w)), cv = document.createElement('canvas'); cv.width = W0; cv.height = H0;
+    var x = cv.getContext('2d', { willReadFrequently: true }), fc = document.createElement('canvas'), Wf = 224, Hf = Math.round(224 * c.h / c.w); fc.width = Wf; fc.height = Hf; var fx = fc.getContext('2d');
+    var n = Math.max(1, Math.floor(c.dur / .5)), raw = [], prev = null, i, k;
+    for (i = 0; i < n; i++) {
+      if (st.cancelar) break;
+      await irA(c.v, i * .5 + .25); x.drawImage(c.v, 0, 0, W0, H0);
+      var d = x.getImageData(0, 0, W0, H0).data, g = new Float32Array(W0 * H0), L = 0, sat = 0;
+      for (k = 0; k < g.length; k++) { var r = d[k * 4], gg = d[k * 4 + 1], b = d[k * 4 + 2]; g[k] = (.299 * r + .587 * gg + .114 * b) / 255; L += g[k]; sat += (Math.max(r, gg, b) - Math.min(r, gg, b)) / 255; }
+      L /= g.length; sat /= g.length;
+      var lap = 0, sd = 0, df = 0;
+      for (var yy = 1; yy < H0 - 1; yy++) for (var xx = 1; xx < W0 - 1; xx++) { var p = yy * W0 + xx; lap += Math.abs(4 * g[p] - g[p - 1] - g[p + 1] - g[p - W0] - g[p + W0]); sd += (g[p] - L) * (g[p] - L); if (prev) df += Math.abs(g[p] - prev[p]); }
+      var nn = (W0 - 2) * (H0 - 2); lap /= nn; sd = Math.sqrt(sd / nn); df = prev ? df / nn : .05; prev = g;
+      var cara = 0;
+      if (FL) { try { fx.drawImage(c.v, 0, 0, Wf, Hf); var rs = FL.detect(fc); if (rs && rs.faceBlendshapes && rs.faceBlendshapes.length) { var bs = {}; rs.faceBlendshapes[0].categories.forEach(function(q2){ bs[q2.categoryName] = q2.score; }); var sm = ((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight || 0)) / 2, bl = ((bs.eyeBlinkLeft || 0) + (bs.eyeBlinkRight || 0)) / 2; cara = (.45 + .55 * Math.min(1, sm * 1.6)) * (1 - .8 * bl); } } catch (e2) {} }
+      raw.push({ L: L, sat: sat, lap: lap, sd: sd, df: df, cara: cara });
+      if (prog && i % 4 === 0) prog(i / n);
+    }
+    c.raw = raw;
+  }
+  function puntajes(){
+    var todos = []; st.clips.forEach(function(c){ (c.raw || []).forEach(function(r){ todos.push(r); }); });
+    if (!todos.length) return;
+    var ord = function(f){ return todos.map(f).sort(function(a, b){ return a - b; }); }, pc = function(a, q2){ return a[Math.floor((a.length - 1) * q2)]; };
+    var lp = ord(function(r){ return r.lap; }), s5 = pc(lp, .08), s95 = pc(lp, .92) || 1;
+    st.clips.forEach(function(c){
+      c.pts = (c.raw || []).map(function(r){
+        var luz = r.L < .12 ? r.L / .12 * .4 : r.L > .92 ? .5 : 1 - Math.min(1, Math.abs(r.L - .5) / .55) * .5;
+        var nit = clamp((r.lap - s5) / ((s95 - s5) || 1), 0, 1), col = clamp(r.sat / .35, 0, 1), con = clamp(r.sd / .22, 0, 1);
+        var mov = r.df < .012 ? .45 : r.df > .16 ? .15 : 1 - Math.abs(r.df - .05) / .12;
+        return clamp(.27 * luz + .27 * nit + .14 * col + .1 * con + .12 * Math.max(0, mov) + .35 * r.cara * (r.cara > 0 ? 1 : 0), 0, 1.2);
+      });
+    });
+  }
+  async function momentos(){
+    var pend = st.clips.filter(function(c){ return !c.raw; });
+    if (pend.length) {
+      estado('Buscando los mejores momentos de tus clips…'); var haySonrisa = await cargarSonrisas();
+      for (var i = 0; i < pend.length; i++) { await puntuarClip(pend[i], function(f){ estado('Buscando mejores momentos: clip ' + (i + 1) + ' de ' + pend.length + ' (' + Math.round(f * 100) + ' %)' + (haySonrisa ? '' : ' · sin detector de sonrisas')); }); }
+      estado('');
+    }
+    puntajes();
+  }
   async function crear(Wd, Hd, esc){
     await cargarFuentes(PERFIL());
+    if (st.reels) { try { await momentos(); } catch (e) { estado(''); } }
     if (st.tpl === 'tr' && root.Trailer) { var o2 = opcionesPlan(); o2.W = Wd; o2.H = Hd; o2.etq1 = st.e1; o2.etq2 = st.e2; o2.perfil = PERFIL(); o2.marca = st.marca; o2.color = true; o2.textoAtras = true; o2.detectarCaras = caras; o2.cargarSegmentador = function(){ return cargarSegmentador(estado); }; o2.segmentar = segmentar; return root.Trailer.crearEscena(o2); }
     return crearEscena({ W: Wd, H: Hd, clips: st.clips, bpm: st.bpm, beatsEsc: st.beatsEsc, beatsCierre: 8, cierre: st.cierre, titulo: st.titulo, subtitulo: st.subtitulo });
   }
@@ -438,7 +495,7 @@ function montar(el, A){
     st.play = true; controles();
     try {
       var m = medidasVista(); if (!st.esc || st.esc.W !== m[0] || st.esc.H !== m[1]) { estado('Preparando la vista previa…'); st.mix = null; st.esc = await crear(m[0], m[1]); estado(''); }
-      var esc = st.esc, k = JSON.stringify([st.ev, st.tpl, st.semilla, st.total, !!st.audio, st.n1, st.n2, st.bpm, st.ini, st.volM, st.volE, st.efectos, st.cierre, st.alinear, esc.duracion, st.clips.length, st.cine]);
+      var esc = st.esc, k = JSON.stringify([st.ev, st.tpl, st.semilla, st.total, !!st.audio, st.n1, st.n2, st.bpm, st.ini, st.volM, st.volE, st.efectos, st.cierre, st.alinear, esc.duracion, st.clips.length, st.cine, st.reels]);
       if (!st.mix || st.mixK !== k) { estado('Preparando el sonido…'); st.mix = await mezcla(esc); st.mixK = k; estado(''); }
       if (!st.play) return;
       if (st.t >= esc.duracion - 0.2) st.t = 0;
@@ -522,7 +579,7 @@ function montar(el, A){
     q('cl-n1').placeholder = st.ev === 'boda' ? 'Nombre de ella (ej: RIYA)' : 'Nombre (ej: RIYA)'; q('cl-n2').placeholder = st.ev === 'boda' ? 'Nombre de él (ej: UDAY)' : 'Segundo nombre (opcional)';
     if (!st.audio && pf) st.bpm = pf.bpm; st.esc = null; st.mix = null;
   }
-  q('cl-es').onchange = function(){ parar(); st.cine = q('cl-es').value === '1'; q('cl-frw').hidden = !st.cine; st.esc = null; st.mix = null; vista(); };
+  q('cl-es').onchange = function(){ parar(); var ev = q('cl-es').value; st.cine = ev !== '0'; st.reels = ev === '2'; q('cl-frw').hidden = !st.cine; if (st.reels) { st.total = 60; var sd = q('cl-dtot'); if (sd) { sd.value = '60'; } } st.esc = null; st.mix = null; vista(); };
   q('cl-fr').onchange = function(){ parar(); st.frases = q('cl-fr').value; st.esc = null; st.mix = null; vista(); };
   q('cl-ev').onchange = function(){ parar(); st.ev = q('cl-ev').value; aplicarEvento(); vista(); };
   q('cl-n2b').onclick = function(){ st.n2on = true; aplicarEvento(); q('cl-n2').focus(); };

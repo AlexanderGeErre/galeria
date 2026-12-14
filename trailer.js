@@ -224,8 +224,14 @@ function planear1(o){
   function C_(k){ return o.clips[((k % N) + N) % N]; }
   // Aprovechamiento total: cada clip se parte en bloques de ~2-3 s; todos van a una cola mezclada y cada trozo se usa una sola vez.
   var blocks = [], cola = [];
-  o.clips.forEach(function(c, k){ var nb = Math.max(1, Math.round(c.dur / 3.8)), L = (c.dur - .1) / nb; for (var q = 0; q < nb; q++) blocks.push({ k: k, a: .04 + q * L, b: .04 + (q + 1) * L, cur: .04 + q * L }); });
+  function puntaje(c, a, b){ if (!c.pts || !c.pts.length) return .5; var i0 = Math.max(0, Math.floor(a / .5)), i1 = Math.min(c.pts.length - 1, Math.max(i0, Math.floor(b / .5))), s = 0, q; for (q = i0; q <= i1; q++) s += c.pts[q]; return s / (i1 - i0 + 1); }
+  o.clips.forEach(function(c, k){ var nb = Math.max(1, Math.round(c.dur / (o.reels ? 2.6 : 3.8))), L = (c.dur - .1) / nb; for (var q = 0; q < nb; q++) blocks.push({ k: k, a: .04 + q * L, b: .04 + (q + 1) * L, cur: .04 + q * L, sc: o.reels ? puntaje(c, .04 + q * L, .04 + (q + 1) * L) : 0 }); });
   function mezclarCola(){
+    if (o.reels) { // Reels: se queda con los mejores momentos y los deja en orden de grabación
+      var rk = blocks.map(function(x){ x.cur = x.a; return { x: x, v: x.sc + R() * .04 }; }).sort(function(p, q2){ return q2.v - p.v; }), acum = 0, sel = [];
+      for (var z = 0; z < rk.length; z++) { sel.push(rk[z].x); acum += rk[z].x.b - rk[z].x.a; if (acum >= T * 1.25) break; }
+      sel.sort(function(p, q2){ return p.k - q2.k || p.a - q2.a; }); cola = sel; return;
+    }
     var arr = blocks.map(function(x){ x.cur = x.a; return x; });
     for (var q = arr.length - 1; q > 0; q--) { var r = Math.floor(R() * (q + 1)), tm = arr[q]; arr[q] = arr[r]; arr[r] = tm; }
     // evita el mismo clip dos veces seguidas
@@ -236,7 +242,7 @@ function planear1(o){
   function tomar(S){
     if (!cola.length) { agotado = true; mezclarCola(); }
     var q, idx = -1, mx = -1, mi = -1;
-    for (q = 0; q < cola.length; q++) { var bl = cola[q], rem = bl.b - bl.cur; if (rem >= S + .02 && (bl.k !== prevCi || cola.length < 2)) { idx = q; break; } if (rem > mx) { mx = rem; mi = q; } }
+    for (q = 0; q < cola.length; q++) { var bl = cola[q], rem = bl.b - bl.cur; if (rem >= S + .02 && (o.reels || bl.k !== prevCi || cola.length < 2)) { idx = q; break; } if (rem > mx) { mx = rem; mi = q; } }
     if (idx < 0) { for (q = 0; q < cola.length; q++) if (cola[q].b - cola[q].cur >= S + .02) { idx = q; break; } }
     return idx < 0 ? { i: mi, corto: true } : { i: idx, corto: false };
   }
@@ -251,7 +257,19 @@ function planear1(o){
   }
   var tAct2, tAct3;
   function tarjeta(sec, dur, extra){ var sg = { i: segs.length, sec: sec, ci: -1, card: true, start: t, dur: dur, off: 0, vel: 1, ramp: false, z0: 1, z1: 1, fx: .5, fy: .5, pulse: false, crash: false, leak: false, glitch: false, fuegos: null }; for (var kk in (extra || {})) sg[kk] = extra[kk]; segs.push(sg); t += dur; return sg; }
-  if (o.cine) {
+  if (o.cine && o.reels) {
+    var Tr = T - C, dIni = Math.max(2 * beat, Math.round(2.6 / beat) * beat), dFinR = Math.max(3 * beat, Math.round(Math.min(5, Math.max(3.5, Tr * .08)) / beat) * beat), frR = (o.frases || []).filter(function(x){ return x && String(x).trim(); });
+    var cardT = frR.length ? [Tr * .3, Tr * .62] : [], cdI = 0;
+    nuevo('rapido', 0, dIni, .9, false, { z0: 1, z1: 1.07, fx: .5, fy: .5 }); n2++;
+    while (t < Tr - dFinR - .5) {
+      if (cdI < cardT.length && cdI < frR.length && t >= cardT[cdI]) { tarjeta('tarjeta', Math.max(1.1, beat * 2), { texto: frR[cdI], fondo: cdI % 2 ? 'blanco' : 'negro', anim: 'difumina' }); cdI++; continue; }
+      var enR = EN ? EN(t) : .5, pr = t / Tr, baseR = pr < .12 ? 2.3 : pr > .88 ? 2 : 1.15 + (1 - enR) * 1.35, lenR = Math.max(1, Math.round((baseR * (.55 + R() * .95)) / beat)) * beat;
+      if (t + lenR > Tr - dFinR + .4) lenR = Math.max(beat, Math.round((Tr - dFinR - t) / beat) * beat);
+      var zR = 1.01 + R() * .05;
+      nuevo('rapido', 0, lenR, 1, false, { z0: zR, z1: zR + .04 + R() * .05, fx: .35 + R() * .3, fy: .35 + R() * .3, pulse: false }); n2++;
+    }
+    tAct2 = segs.length > 2 ? segs[2].start : t; tAct3 = t; nuevo('rapido', 0, Math.max(2.5, Tr - t), .85, false, { z0: 1, z1: 1.1, fx: .5, fy: .5, titulo: true }); n2++;
+  } else if (o.cine) {
     var frs = (o.frases || []).filter(function(x){ return x && String(x).trim(); }).map(function(x){ return String(x).trim(); });
     if (!frs.length) frs = ['ALGO GRANDE', 'VIENE EN CAMINO', '¿ESTÁS LISTO?', 'UN DÍA INOLVIDABLE'];
     var nCd = T < 25 ? Math.min(2, frs.length) : T < 40 ? Math.min(3, frs.length) : Math.min(4, frs.length), Tc = T - C;
@@ -316,8 +334,9 @@ function planear1(o){
   var trs = [], prev = '', rec = [], tipo, d, hayPrev = false;
   for (i = 0; i < segs.length - 1; i++) {
     var a = segs[i], b = segs[i + 1], dm = Math.min(a.dur, b.dur);
-    if (b.titulo) tipo = 'quemado';
+    if (b.titulo) tipo = o.reels ? 'fundido' : 'quemado';
     else if (a.sec === 'tarjeta' || b.sec === 'tarjeta') tipo = 'corte';
+    else if (o.reels) { var rp = (o.esFuerte && o.esFuerte(b.start)) ? ['corte', 'corte', 'flash', 'latigo', 'fuga'] : ['corte', 'corte', 'corte', 'fundido']; if (a.dur < 1.1 || hayPrev) rp = ['corte']; tipo = rp[Math.floor(R() * rp.length)]; }
     else if (o.cine) { var cp = ['latigo', 'quemado', 'latigo', 'barras', 'latigo', 'negro', 'quemado'].filter(function(x){ return x !== prev; }); tipo = cp[Math.floor(R() * cp.length)]; }
     else if (a.sec === 'intro' && b.sec === 'intro') tipo = R() < .5 ? 'zoom' : 'fuga';
     else if (a.sec === 'intro' && b.sec === 'rapido') tipo = ['flash', 'crash', 'glitch', 'flash'][Math.floor(R() * 4)];
@@ -331,6 +350,7 @@ function planear1(o){
     else if (a.sec === 'rapido' && b.sec === 'calma') tipo = R() < .6 ? 'fuga' : 'fundido';
     else tipo = 'fundido';
     d = tipo === 'corte' ? 0 : Math.min(TRANS[tipo].d, dm * (b.sec === 'rapido' && a.sec === 'rapido' ? .5 : .8));
+    if (o.reels && tipo === 'fundido' && b.sec === 'rapido' && !b.titulo) d = Math.min(d, .45);
     if (o.pulsos && d > 0 && a.sec === 'rapido' && b.sec === 'rapido') d = Math.min(d, Math.max(.12, beat * .55));
     hayPrev = tipo !== 'corte'; if (tipo !== 'corte') { prev = tipo; rec.push(tipo); }
     if (tipo === 'crash' && b.sec === 'rapido') b.crash = true;
@@ -503,7 +523,7 @@ async function crearEscena(o){
 
   function tituloFinal(cx, s, u){
     var d = s.dur, main = String(o.finalMain || '').toUpperCase(), top = String(o.finalTop || ''), sub = String(o.finalSub || ''), cr = (o.finalCreditos || []).join('   ·   ').toUpperCase();
-    cx.save(); cx.fillStyle = 'rgba(0,0,0,' + (.42 * smooth(0, .5, u)).toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
+    cx.save(); cx.fillStyle = 'rgba(0,0,0,' + ((o.reels ? .26 : .42) * smooth(0, .5, u)).toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
     var fs = Math.round(W * .15); cx.font = '800 ' + fs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = '0px';
     var ls = lineas(cx, main, fs, W * .86), wmx = 0; ls.forEach(function(l2){ wmx = Math.max(wmx, cx.measureText(l2).width); }); if (wmx > W * .86) fs = Math.floor(fs * W * .86 / wmx);
@@ -513,12 +533,12 @@ async function crearEscena(o){
     if (pr > 0 && pr < 1) { var ga = Math.sin(pr * PI), g = cx.createRadialGradient(xe, y0 + lh * (ls.length - 1) / 2, 0, xe, y0 + lh * (ls.length - 1) / 2, W * .2); g.addColorStop(0, 'rgba(255,255,255,' + (.95 * ga).toFixed(3) + ')'); g.addColorStop(.3, 'rgba(180,215,255,' + (.35 * ga).toFixed(3) + ')'); g.addColorStop(1, 'rgba(180,215,255,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H); }
     var a2 = easeOut(clamp((u - 1.3) / .7, 0, 1)), a3 = easeOut(clamp((u - 1.7) / .7, 0, 1));
     if (top) { cx.globalAlpha = a2; cx.fillStyle = '#F2C230'; cx.font = '700 ' + Math.round(W * .075) + 'px "Dancing Script","Great Vibes",cursive'; cx.fillText(top, W / 2, y0 - lh * .95); }
-    if (sub) { cx.globalAlpha = a2; cx.fillStyle = '#F2C230'; cx.font = 'italic 800 ' + Math.round(W * .05) + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .006) + 'px'; cx.fillText(sub.toUpperCase(), W / 2, y0 + lh * (ls.length - 1) + lh * .98); }
+    if (sub) { cx.globalAlpha = a2; cx.fillStyle = '#F2C230'; var sfs = Math.round(W * .05); cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .004) + 'px'; var sw = cx.measureText(sub.toUpperCase()).width; if (sw > W * .84) { sfs = Math.floor(sfs * W * .84 / sw); cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; } cx.fillText(sub.toUpperCase(), W / 2, y0 + lh * (ls.length - 1) + lh * .98); }
     if (cr) { cx.globalAlpha = a3 * .85; cx.fillStyle = '#fff'; cx.font = '700 ' + Math.round(W * .022) + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .005) + 'px'; cx.fillText(cr, W / 2, H * .9); }
     cx.restore();
     // fugas de luz naranja que cruzan cada ~1.4 s y destello al final
-    var ph = (u - 1.6) % 1.5; if (u > 1.6 && ph < .7) fugaLuz(cx, W, H, Math.sin(clamp(ph / .7, 0, 1) * PI) * .95, ph / .7, Math.floor((u - 1.6) / 1.5) + 31);
-    var rest = d - u; if (rest < .45) { cx.fillStyle = 'rgba(255,196,96,' + (.9 * Math.sin(clamp(1 - rest / .45, 0, 1) * PI / 2)).toFixed(3) + ')'; cx.fillRect(0, 0, W, H); }
+    var ph = (u - 1.6) % 1.5; if (!o.reels && u > 1.6 && ph < .7) fugaLuz(cx, W, H, Math.sin(clamp(ph / .7, 0, 1) * PI) * .95, ph / .7, Math.floor((u - 1.6) / 1.5) + 31);
+    var rest = d - u; if (!o.reels && rest < .45) { cx.fillStyle = 'rgba(255,196,96,' + (.9 * Math.sin(clamp(1 - rest / .45, 0, 1) * PI / 2)).toFixed(3) + ')'; cx.fillRect(0, 0, W, H); }
   }
   function pintarSeg(cx, k, t){
     var s = P.segs[k], fr = marco[k], u = t - s.start, p = clamp(u / s.dur, 0, 1); if (s.card) return pintarCard(cx, s, u, p, k); cx.save(); cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
@@ -534,7 +554,7 @@ async function crearEscena(o){
     // Capa 1: video de fondo (con color vibrante y tinte cálido en las altas luces)
     dibujar(cx);
     if (color) { cx.save(); cx.globalCompositeOperation = 'soft-light'; cx.fillStyle = TINTE; cx.fillRect(0, 0, W, H); cx.restore(); }
-    if (o.cine) { // color de cine: sombras verde azulado, luces cálidas
+    if (o.cine && !o.reels) { // color de cine: sombras verde azulado, luces cálidas
       cx.save(); cx.globalCompositeOperation = 'soft-light'; cx.fillStyle = 'rgba(8,92,112,.5)'; cx.fillRect(0, 0, W, H);
       cx.globalCompositeOperation = 'multiply'; var gg = cx.createLinearGradient(0, 0, 0, H); gg.addColorStop(0, 'rgb(196,218,222)'); gg.addColorStop(1, 'rgb(240,210,182)'); cx.fillStyle = gg; cx.fillRect(0, 0, W, H); cx.restore();
     }

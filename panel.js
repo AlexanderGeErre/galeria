@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-var VERSION = 'V1.0.0.26';
+var VERSION = 'V1.0.0.29';
 var W = 'https://galerias-api.alexandergeerre.workers.dev';
 var BASE = 'https://alexandergeerre.github.io/galeria/cliente.html?c=';
 var BASEG = 'https://galerias-api.alexandergeerre.workers.dev/g/';
@@ -1706,6 +1706,15 @@ async function portadaDesdeArchivo(pf){
   } catch (e) { aviso('No se pudo subir la portada: ' + (e.message || 'error')); }
   pendPortada = null; pintar();
 }
+async function portadaDeFinal(id){
+  aviso('Preparando la portada con tu foto final…');
+  try {
+    var tk1 = await firmar([id], true), t1 = tk1[id]; if (!t1) throw new Error('no se pudo leer esa foto');
+    var r1 = await bajarImg(src(t1)); if (!r1.ok) throw new Error('no se pudo descargar');
+    var b1 = await r1.blob(); pendPortada = id;
+    await portadaDesdeArchivo(new File([b1], 'portada.jpg', { type: b1.type || 'image/jpeg' }));
+  } catch (e) { pendPortada = null; aviso('No se pudo usar esa foto: ' + (e.message || 'error')); }
+}
 var MSG_DEF = 'Hola, le comparto su link personal para que pueda ver las fotografías de su sesión:\n\n{enlace}\n\n📸 ¿Cómo elegir sus fotos?\n\n1. Marque con un corazón ❤️ las fotos que más le gusten, a mí me aparecerá automáticamente su selección.\n\n2. El paquete incluye {fotos} fotografías, pero si quiere agregar algunas extras, con gusto se las agregamos con costo adicional.\n\n3. Estas fotografías son una muestra para elegir, en cuanto termine su selección, haremos el revelado y edición final de sus fotografías y las subiremos a este mismo link para que las descargue en máxima calidad.';
 function msgPlantilla(){ try { return localStorage.getItem('pn-msg') || MSG_DEF; } catch (e) { return MSG_DEF; } }
 function msgFotos(){ try { return localStorage.getItem('pn-msg-n-' + galId) || '14'; } catch (e) { return '14'; } }
@@ -1721,8 +1730,10 @@ async function mostrarVer(){
 }
 function abrirVer(id){
   var f = cur.fotos.filter(function(x){ return x.id === id; })[0]; if (!f) return;
-  vl = tab === 'fotos' ? listaVisible() : cur.fotos.filter(function(x){ return x.photo_type === f.photo_type; });
-  if (vl.indexOf(f) < 0) vl = cur.fotos.filter(function(x){ return x.photo_type === f.photo_type; });
+  var mismo = cur.fotos.filter(function(x){ return x.photo_type === f.photo_type; });
+  vl = tab === 'fotos' ? listaVisible().filter(function(x){ return x.photo_type === f.photo_type; }) : mismo;
+  if (marcadas.size && marcadas.has(id)) { var vm = vl.filter(function(x){ return marcadas.has(x.id); }); if (vm.indexOf(f) >= 0) vl = vm; }
+  if (vl.indexOf(f) < 0) vl = mismo;
   vix = vl.indexOf(f); $('#pn-dver').showModal(); mostrarVer();
 }
 function pasarVer(d){ if (!vl.length) return; vix = (vix + d + vl.length) % vl.length; mostrarVer(); }
@@ -2028,10 +2039,22 @@ async function accion(a, el){
     return cambiar({ watermark_text: tx, expires_at: ex ? ex + 'T23:59:59-06:00' : null, view_quality: $('#pn-vq').value, selection_watermark: wmSw !== '0' }, 'Configuración guardada');
   }
   if (a === 'elegir-portada') {
-    var s0 = cur ? cur.fotos.filter(function(x){ return x.photo_type === 'selection'; }) : [];
-    $('#pn-gport').innerHTML = s0.map(function(x){ return '<button class="pn-pbtn" data-act="portada" data-id="' + x.id + '"><img loading="lazy" alt="' + esc(sinExt(x.filename)) + '" src="' + esc(thumbSrc(x.id)) + '"></button>'; }).join('');
-    $('#pn-gpt').hidden = !s0.length; $('#pn-gport').hidden = !s0.length;
-    return $('#pn-dport').showModal();
+    var pf0 = cur ? cur.fotos.filter(function(x){ return x.photo_type === 'final'; }).slice(0, 150) : [], ps0 = cur ? cur.fotos.filter(function(x){ return x.photo_type === 'selection'; }).slice(0, 150) : [];
+    var pw0 = $('#pn-gport'); pw0.innerHTML = '<p class="pn-s" style="grid-column:1/-1">Cargando tus fotos…</p>';
+    $('#pn-dport').showModal();
+    var ids0 = pf0.concat(ps0).map(function(x){ return x.id; }), tk0 = {};
+    try { tk0 = await firmar(ids0.filter(function(i2){ return !thumbSrc(i2); })); } catch (e) {}
+    var th0 = function(id2){ return thumbSrc(id2) || (tk0[id2] ? src(tk0[id2]) : ''); };
+    var bt0 = function(x, act){ return '<button class="pn-pbtn" data-act="' + act + '" data-id="' + x.id + '"><img loading="lazy" alt="' + esc(sinExt(x.filename)) + '" src="' + esc(th0(x.id)) + '"></button>'; };
+    var h0 = '';
+    if (pf0.length) h0 += '<p class="pn-s" style="grid-column:1/-1;margin:.2rem 0"><b>Fotos finales</b> · sin marca de agua. Toca una y listo.</p>' + pf0.map(function(x){ return bt0(x, 'portada-final'); }).join('');
+    if (ps0.length) h0 += '<p class="pn-s" style="grid-column:1/-1;margin:.6rem 0 .2rem"><b>Fotos de selección</b> · te pediré su archivo original para quitar la marca de agua.</p>' + ps0.map(function(x){ return bt0(x, 'portada'); }).join('');
+    if (!h0) h0 = '<p class="pn-s" style="grid-column:1/-1">Esta galería aún no tiene fotos. Puedes subir una imagen.</p>';
+    pw0.innerHTML = h0; $('#pn-gpt').hidden = true; pw0.hidden = false; return;
+  }
+  if (a === 'portada-final') {
+    try { $('#pn-dport').close(); $('#pn-dver').close(); } catch (e) {}
+    return portadaDeFinal(id);
   }
   if (a === 'cerrar-portada') return $('#pn-dport').close();
   if (a === 'subir-portada') {
@@ -2052,6 +2075,8 @@ async function accion(a, el){
     g.cover_key = null; if (cur) cur.cover = null; aviso('Portada subida eliminada'); return pintar();
   }
   if (a === 'portada') {
+    var fp0 = cur && cur.fotos.filter(function(x){ return x.id === id; })[0];
+    if (fp0 && fp0.photo_type === 'final') { try { $('#pn-dport').close(); $('#pn-dver').close(); } catch (e) {} return portadaDeFinal(id); }
     pendPortada = id; try { $('#pn-dport').close(); $('#pn-dver').close(); } catch (e) {}
     var pfo = $('#pn-pfo'); if (!pfo) return aviso('No se pudo abrir el selector de archivos.');
     pfo.value = ''; aviso('Ahora elige el archivo original de esa foto en tu computadora. Así la portada sale sin marca de agua.'); pfo.click(); return;
