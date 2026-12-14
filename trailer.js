@@ -252,9 +252,16 @@ function planear1(o){
         cs.forEach(function(w){ if (tom.length < cupo && tom.every(function(z){ return Math.abs(z.a - w.a) >= lw + .3; }) && (!tom.length || w.sc >= tom[0].sc - .12)) tom.push(w); });
         tom.forEach(function(w, i2){ w.v = w.sc - i2 * .05 + R() * .03; cand.push(w); });
       });
-      var nec = Math.floor((T - C - 7.2) / 1.6) + 3; cand.sort(function(p, q2){ return q2.v - p.v; });
+      var nec = Math.floor((T - C - 7.2) / 1.6) + 3;
+      if (cand.length < nec) { // faltan tomas: se piden más momentos distintos de cada clip (sin repetir) para rellenar
+        cand = []; o.clips.forEach(function(c, k){ var lw = Math.min(LW, Math.max(1, c.dur - .1)), cs = [], st0; for (st0 = .04; st0 + lw <= c.dur - .02; st0 += .5) cs.push({ k: k, a: st0, b: st0 + lw, cur: st0, sc: puntaje(c, st0, st0 + lw) }); cs.sort(function(p, q2){ return q2.sc - p.sc; }); var tom = []; cs.forEach(function(w){ if (tom.every(function(z){ return Math.abs(z.a - w.a) >= lw + .1; }) && (!tom.length || w.sc >= tom[0].sc - .3)) tom.push(w); }); tom.forEach(function(w, i2){ w.v = w.sc - i2 * .03 + R() * .03; cand.push(w); }); });
+      }
+      cand.sort(function(p, q2){ return q2.v - p.v; });
       var sel = cand.slice(0, Math.max(3, nec)); sel.forEach(function(x){ x.cur = x.a; });
-      sel.sort(function(p, q2){ return p.k - q2.k || p.a - q2.a; }); cola = sel; return;
+      // la toma final del video sale de la parte final del último clip
+      var kU = o.clips.length - 1, cU = o.clips[kU], lwU = Math.min(4.2, Math.max(1.2, cU.dur - .1)), aU = Math.max(.04, cU.dur - .04 - lwU);
+      sel = sel.filter(function(x){ return !(x.k === kU && x.b > aU - .1); }); sel.push({ k: kU, a: aU, b: cU.dur - .04, cur: aU, sc: 1, fin: true });
+      sel.sort(function(p, q2){ return (p.fin ? 1 : 0) - (q2.fin ? 1 : 0) || p.k - q2.k || p.a - q2.a; }); cola = sel; return;
     }
     var arr = blocks.map(function(x){ x.cur = x.a; return x; });
     for (var q = arr.length - 1; q > 0; q--) { var r = Math.floor(R() * (q + 1)), tm = arr[q]; arr[q] = arr[r]; arr[r] = tm; }
@@ -263,15 +270,16 @@ function planear1(o){
     cola = arr;
   }
   mezclarCola();
-  function tomar(S){
+  function tomar(S, fin){
     if (!cola.length) { if (!o.reels) agotado = true; mezclarCola(); }
     var q, idx = -1, mx = -1, mi = -1;
+    if (o.reels && fin) { for (q = 0; q < cola.length; q++) if (cola[q].fin) return { i: q, corto: cola[q].b - cola[q].cur < S + .02 }; }
     for (q = 0; q < cola.length; q++) { var bl = cola[q], rem = bl.b - bl.cur; if (rem >= S + .02 && (o.reels || bl.k !== prevCi || cola.length < 2)) { idx = q; break; } if (rem > mx) { mx = rem; mi = q; } }
     if (idx < 0) { for (q = 0; q < cola.length; q++) if (cola[q].b - cola[q].cur >= S + .02) { idx = q; break; } }
     return idx < 0 ? { i: mi, corto: true } : { i: idx, corto: false };
   }
   function nuevo(sec, ci2, dur, v, ramp, extra){
-    var S = ramp ? dur * G1 : dur * v, tk = tomar(S), bl = cola[tk.i], rem = bl.b - bl.cur;
+    var S = ramp ? dur * G1 : dur * v, tk = tomar(S, extra && extra.titulo), bl = cola[tk.i], rem = bl.b - bl.cur;
     if (tk.corto) { ramp = false; v = Math.max(.2, (rem - .02) / dur); S = dur * v; }
     var s = { i: segs.length, sec: sec, ci: bl.k, start: t, dur: dur, off: bl.cur, vel: v, ramp: ramp,
       z0: 1, z1: 1.08, fx: .5, fy: .5, pulse: false, crash: false, leak: false, glitch: false, fuegos: null };
@@ -545,20 +553,35 @@ async function crearEscena(o){
     cr.forEach(function(c1, q6){ cx.fillText(String(c1).toUpperCase(), W / 2, H * (.84 + q6 * .04)); }); cx.restore();
   }
 
+  // Letras del nombre según la temática: "fiesta" (letras de colores, redondas y saltarinas) o "elegante" (cursiva fina, tono crema)
+  var ESTL = (o.perfil && o.perfil.letras) || '';
+  function fNom(fs){ var f0 = o.perfil && o.perfil.fuentes && o.perfil.fuentes[0]; if (ESTL && f0) return (f0.w || '700') + ' ' + fs + 'px ' + f0.f + ',Arial,sans-serif'; return '800 ' + fs + 'px ' + CFONT; }
+  // Colores según el tono dominante de los clips (o.colorDom = {h, s}); sin dato, los colores de siempre
+  var CD = o.colorDom, hsl = function(h, s, l){ return 'hsl(' + (((Math.round(h) % 360) + 360) % 360) + ',' + s + '%,' + l + '%)'; };
+  var ACC = CD && CD.s > .1 ? hsl(CD.h, 95, 70) : '#F2C230';
+  var PAL = CD && CD.s > .1 ? [150, 180, 210, 40, 320, 0].map(function(d){ return hsl(CD.h + d, 90, 58); }) : ['#FF4F9A', '#FFC400', '#2EC4F1', '#6BD425', '#A66BFF', '#FF7A2F'];
+  function fSub(sz){ var f0 = o.perfil && o.perfil.fuentes && o.perfil.fuentes[0]; if (ESTL === 'fiesta' && f0) return '700 ' + sz + 'px ' + f0.f + ',Arial,sans-serif'; if (ESTL === 'elegante') return 'italic 600 ' + sz + 'px "Cormorant Garamond",Georgia,serif'; return 'italic 800 ' + sz + 'px ' + CFONT; }
+  function pintaNombre(cx, txt, x, y, fs, u, ln){
+    if (ESTL !== 'fiesta') { if (ESTL === 'elegante') { cx.fillStyle = '#FFF4DC'; cx.shadowColor = 'rgba(214,170,90,.55)'; } cx.fillText(txt, x, y); return; }
+    var pal = PAL, ch = Array.from(txt), ws = ch.map(function(c1){ return cx.measureText(c1).width; }), tot = ws.reduce(function(a, b2){ return a + b2; }, 0), px = x - tot / 2, i2;
+    cx.save(); cx.textAlign = 'left'; cx.lineJoin = 'round'; cx.shadowColor = 'rgba(0,0,0,.28)'; cx.shadowBlur = fs * .12;
+    for (i2 = 0; i2 < ch.length; i2++) { var cxm = px + ws[i2] / 2, dy = Math.sin(i2 * 1.3 + u * 5) * fs * .035, rot = Math.sin(i2 * 1.9 + ln) * .07; cx.save(); cx.translate(cxm, y + dy); cx.rotate(rot); cx.textAlign = 'center'; cx.lineWidth = fs * .13; cx.strokeStyle = '#fff'; cx.strokeText(ch[i2], 0, 0); cx.fillStyle = pal[(i2 + ln) % pal.length]; cx.fillText(ch[i2], 0, 0); cx.restore(); px += ws[i2]; }
+    cx.restore();
+  }
   function tituloFinal(cx, s, u){
     var d = s.dur, main = String(o.finalMain || '').toUpperCase(), top = String(o.finalTop || ''), sub = String(o.finalSub || ''), cr = (o.finalCreditos || []).join('   ·   ').toUpperCase();
     if (!main && !top && !sub && !cr) return;
     cx.save(); cx.fillStyle = 'rgba(0,0,0,' + ((o.reels ? .26 : .42) * smooth(0, .5, u)).toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    var fs = Math.round(W * .15); cx.font = '800 ' + fs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = '0px';
+    var fs = Math.round(W * .15); cx.font = fNom(fs); if ('letterSpacing' in cx) cx.letterSpacing = '0px';
     var ls = lineas(cx, main, fs, W * .86), wmx = 0; ls.forEach(function(l2){ wmx = Math.max(wmx, cx.measureText(l2).width); }); if (wmx > W * .86) fs = Math.floor(fs * W * .86 / wmx);
-    cx.font = '800 ' + fs + 'px ' + CFONT; var lh = fs * 1.02, y0 = H * .46 - lh * (ls.length - 1) / 2, pr = easeOut(clamp((u - .35) / 1.0, 0, 1)), cxl = W / 2 - wmx / 2 - fs * .1, xe = cxl + (wmx + fs * .2) * pr;
+    cx.font = fNom(fs); var lh = fs * 1.02, y0 = H * .46 - lh * (ls.length - 1) / 2, pr = easeOut(clamp((u - .35) / 1.0, 0, 1)), cxl = W / 2 - wmx / 2 - fs * .1, xe = cxl + (wmx + fs * .2) * pr;
     // texto que se revela de izquierda a derecha con un destello en el borde
-    cx.save(); cx.beginPath(); cx.rect(0, 0, xe, H); cx.clip(); cx.fillStyle = '#fff'; cx.shadowColor = 'rgba(255,255,255,.55)'; cx.shadowBlur = fs * .25; ls.forEach(function(l2, q5){ cx.fillText(l2, W / 2, y0 + q5 * lh); }); cx.restore();
+    cx.save(); cx.beginPath(); cx.rect(0, 0, xe, H); cx.clip(); cx.fillStyle = '#fff'; cx.shadowColor = 'rgba(255,255,255,.55)'; cx.shadowBlur = fs * .25; ls.forEach(function(l2, q5){ pintaNombre(cx, l2, W / 2, y0 + q5 * lh, fs, u, q5); }); cx.restore();
     if (main && pr > 0 && pr < 1) { var ga = Math.sin(pr * PI), g = cx.createRadialGradient(xe, y0 + lh * (ls.length - 1) / 2, 0, xe, y0 + lh * (ls.length - 1) / 2, W * .2); g.addColorStop(0, 'rgba(255,255,255,' + (.95 * ga).toFixed(3) + ')'); g.addColorStop(.3, 'rgba(180,215,255,' + (.35 * ga).toFixed(3) + ')'); g.addColorStop(1, 'rgba(180,215,255,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H); }
     var a2 = easeOut(clamp((u - 1.3) / .7, 0, 1)), a3 = easeOut(clamp((u - 1.7) / .7, 0, 1));
-    if (top) { cx.globalAlpha = a2; cx.fillStyle = '#F2C230'; cx.font = '700 ' + Math.round(W * .075) + 'px "Dancing Script","Great Vibes",cursive'; cx.fillText(top, W / 2, y0 - lh * .95); }
-    if (sub) { cx.globalAlpha = a2; cx.fillStyle = '#F2C230'; var sfs = Math.round(W * .05); cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .004) + 'px'; var sw = cx.measureText(sub.toUpperCase()).width; if (sw > W * .84) { sfs = Math.floor(sfs * W * .84 / sw); cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; } cx.fillText(sub.toUpperCase(), W / 2, y0 + lh * (ls.length - 1) + lh * .98); }
+    if (top) { cx.globalAlpha = a2; cx.fillStyle = ACC; cx.font = '700 ' + Math.round(W * .075) + 'px "Dancing Script","Great Vibes",cursive'; cx.fillText(top, W / 2, y0 - lh * .95); }
+    if (sub) { cx.globalAlpha = a2; cx.fillStyle = ACC; var sfs = Math.round(W * .05); cx.font = fSub(sfs); if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .004) + 'px'; var sw = cx.measureText(sub.toUpperCase()).width; if (sw > W * .84) { sfs = Math.floor(sfs * W * .84 / sw); cx.font = fSub(sfs); } cx.fillText(sub.toUpperCase(), W / 2, y0 + lh * (ls.length - 1) + lh * .98); }
     if (cr) { cx.globalAlpha = a3 * .85; cx.fillStyle = '#fff'; cx.font = '700 ' + Math.round(W * .022) + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .005) + 'px'; cx.fillText(cr, W / 2, H * .9); }
     cx.restore();
     // fugas de luz naranja que cruzan cada ~1.4 s y destello al final
@@ -570,12 +593,12 @@ async function crearEscena(o){
     var a = easeOut(clamp(u / .55, 0, 1)) * clamp((s.dur - u) / .5, 0, 1); if (a <= .01) return;
     cx.save(); cx.fillStyle = 'rgba(0,0,0,' + (.2 * a).toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
     cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.globalAlpha = a; if (a < .98) cx.filter = 'blur(' + ((1 - a) * W * .012).toFixed(1) + 'px)';
-    var fs = Math.round(W * .15), ls = []; cx.font = '800 ' + fs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = '0px';
-    if (main) { ls = lineas(cx, main, fs, W * .86); var wmx = 0; ls.forEach(function(l2){ wmx = Math.max(wmx, cx.measureText(l2).width); }); if (wmx > W * .86) fs = Math.floor(fs * W * .86 / wmx); cx.font = '800 ' + fs + 'px ' + CFONT; }
+    var fs = Math.round(W * .15), ls = []; cx.font = fNom(fs); if ('letterSpacing' in cx) cx.letterSpacing = '0px';
+    if (main) { ls = lineas(cx, main, fs, W * .86); var wmx = 0; ls.forEach(function(l2){ wmx = Math.max(wmx, cx.measureText(l2).width); }); if (wmx > W * .86) fs = Math.floor(fs * W * .86 / wmx); cx.font = fNom(fs); }
     var lh = fs * 1.02, y0 = H * .46 - lh * (Math.max(1, ls.length) - 1) / 2;
-    if (main) { cx.fillStyle = '#fff'; cx.shadowColor = 'rgba(0,0,0,.4)'; cx.shadowBlur = fs * .2; ls.forEach(function(l2, q5){ cx.fillText(l2, W / 2, y0 + q5 * lh); }); cx.shadowBlur = 0; }
-    if (top) { cx.fillStyle = '#F2C230'; cx.font = '700 ' + Math.round(W * .075) + 'px "Dancing Script","Great Vibes",cursive'; cx.fillText(top, W / 2, main ? y0 - lh * .95 : H * .46); }
-    if (sub) { var sfs = Math.round(W * .05); cx.fillStyle = '#F2C230'; cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .004) + 'px'; var sw = cx.measureText(sub.toUpperCase()).width; if (sw > W * .84) { sfs = Math.floor(sfs * W * .84 / sw); cx.font = 'italic 800 ' + sfs + 'px ' + CFONT; } cx.fillText(sub.toUpperCase(), W / 2, main ? y0 + lh * (ls.length - 1) + lh * .98 : H * .46); }
+    if (main) { cx.fillStyle = '#fff'; cx.shadowColor = 'rgba(0,0,0,.4)'; cx.shadowBlur = fs * .2; ls.forEach(function(l2, q5){ pintaNombre(cx, l2, W / 2, y0 + q5 * lh, fs, u, q5); }); cx.shadowBlur = 0; }
+    if (top) { cx.fillStyle = ACC; cx.font = '700 ' + Math.round(W * .075) + 'px "Dancing Script","Great Vibes",cursive'; cx.fillText(top, W / 2, main ? y0 - lh * .95 : H * .46); }
+    if (sub) { var sfs = Math.round(W * .05); cx.fillStyle = ACC; cx.font = fSub(sfs); if ('letterSpacing' in cx) cx.letterSpacing = Math.round(W * .004) + 'px'; var sw = cx.measureText(sub.toUpperCase()).width; if (sw > W * .84) { sfs = Math.floor(sfs * W * .84 / sw); cx.font = fSub(sfs); } cx.fillText(sub.toUpperCase(), W / 2, main ? y0 + lh * (ls.length - 1) + lh * .98 : H * .46); }
     cx.restore();
   }
   function pintarSeg(cx, k, t){
@@ -711,17 +734,17 @@ function componer(){ return root.Musica.componer.apply(null, arguments); }
 
 /* ---------- Perfiles de evento (Guatemala) ---------- */
 var PERFILES = {
-  boda: { ritmo: { lo: 1.1, hi: 2.6, largo: 3.6, pL: .18, rafaga: 1 }, fuentes: [{ f: '"Great Vibes",cursive', w: '400' }, { f: '"Playfair Display",Georgia,serif', w: '700' }, { f: '"Cormorant Garamond",Georgia,serif', w: '700' }, { f: '"Parisienne",cursive', w: '400' }, { f: '"Cinzel",Georgia,serif', w: '600' }], cols: [['#fff4dc', '#e8b96a'], ['#ffffff', '#f1d6c4'], ['#f9d9e5', '#d98aa8'], ['#f6e7c1', '#c9a24b']], n: 'Boda', bpm: 85, fuente: '"Cormorant Garamond",Georgia,serif', peso: '700', filtro: 'saturate(1.2) contrast(1.1) brightness(1.0) sepia(.12)', tinte: 'rgba(255,190,110,.34)',
+  boda: { letras: 'elegante', ritmo: { lo: 1.1, hi: 2.6, largo: 3.6, pL: .18, rafaga: 1 }, fuentes: [{ f: '"Great Vibes",cursive', w: '400' }, { f: '"Playfair Display",Georgia,serif', w: '700' }, { f: '"Cormorant Garamond",Georgia,serif', w: '700' }, { f: '"Parisienne",cursive', w: '400' }, { f: '"Cinzel",Georgia,serif', w: '600' }], cols: [['#fff4dc', '#e8b96a'], ['#ffffff', '#f1d6c4'], ['#f9d9e5', '#d98aa8'], ['#f6e7c1', '#c9a24b']], n: 'Boda', bpm: 85, fuente: '"Cormorant Garamond",Georgia,serif', peso: '700', filtro: 'saturate(1.2) contrast(1.1) brightness(1.0) sepia(.12)', tinte: 'rgba(255,190,110,.34)',
     pool: ['fuga', 'fundido', 'flash', 'zoom', 'barrido'], sfx: ['riser', 'swish', 'hit', 'sparkle'], leaks: .16, nombres2: true, musica: { escala: 'mayor', a1: 'piano', a2: 'piano', a3: 'piano', cuerdas: 1, bajo: 'sub', perc: 'suave', hit: 'bombo' } },
   quince: { ritmo: { lo: .6, hi: 1.5, largo: 2.4, pL: .12, rafaga: 2 }, fuentes: [{ f: '"Bebas Neue",Impact,sans-serif', w: '400' }, { f: '"Pacifico",cursive', w: '400' }, { f: '"Abril Fatface",serif', w: '400' }, { f: '"Righteous",Arial,sans-serif', w: '400' }, { f: '"Montserrat",Arial,sans-serif', w: '900' }], cols: [['#ff6ec7', '#9b5cff'], ['#7df9ff', '#3b82f6'], ['#ffd34d', '#ff5d8f'], ['#ffffff', '#ff8ad8']], n: 'Quinceaños', bpm: 120, fuente: '"Arial Black",Impact,sans-serif', peso: '900', filtro: 'saturate(1.5) contrast(1.22) brightness(1.0)', tinte: 'rgba(255,120,190,.26)',
     pool: ['flash', 'crash', 'glitch', 'barrido', 'barridoV', 'golpe', 'zoom'], sfx: ['whip', 'sparkle', 'hit', 'swish'], leaks: .1, musica: { escala: 'pent', a1: 'arpa', a2: 'pluck', a3: 'campana', cuerdas: 0, bajo: 'synth', perc: 'baile', hit: 'crash' } },
-  revelacion: { ritmo: { lo: .9, hi: 2.1, largo: 3, pL: .15, rafaga: 1 }, fuentes: [{ f: '"Fredoka",Arial,sans-serif', w: '600' }, { f: '"Pacifico",cursive', w: '400' }, { f: '"Quicksand",Arial,sans-serif', w: '700' }, { f: '"Lobster",cursive', w: '400' }], cols: [['#ffb6d9', '#8ecbff'], ['#ffffff', '#ffc6e0'], ['#bfe6ff', '#ff9ecb']], n: 'Revelación de género', bpm: 90, fuente: '"Arial Black",Impact,sans-serif', peso: '900', filtro: 'saturate(1.3) contrast(1.1) brightness(1.04)', tinte: 'rgba(255,190,220,.22)',
+  revelacion: { letras: 'fiesta', ritmo: { lo: .9, hi: 2.1, largo: 3, pL: .15, rafaga: 1 }, fuentes: [{ f: '"Fredoka",Arial,sans-serif', w: '600' }, { f: '"Pacifico",cursive', w: '400' }, { f: '"Quicksand",Arial,sans-serif', w: '700' }, { f: '"Lobster",cursive', w: '400' }], cols: [['#ffb6d9', '#8ecbff'], ['#ffffff', '#ffc6e0'], ['#bfe6ff', '#ff9ecb']], n: 'Revelación de género', bpm: 90, fuente: '"Arial Black",Impact,sans-serif', peso: '900', filtro: 'saturate(1.3) contrast(1.1) brightness(1.04)', tinte: 'rgba(255,190,220,.22)',
     pool: ['flash', 'zoom', 'barrido', 'fuga', 'golpe'], sfx: ['sparkle', 'swish', 'whip', 'hit'], leaks: .1, revelacion: true, musica: { escala: 'mayor', a1: 'cajita', a2: 'piano', a3: 'cajita', cuerdas: 1, bajo: 'sub', perc: 'suave', hit: 'bombo' } },
-  baby: { ritmo: { lo: .9, hi: 2.3, largo: 3.2, pL: .16, rafaga: 0 }, fuentes: [{ f: '"Fredoka",Arial,sans-serif', w: '600' }, { f: '"Quicksand",Arial,sans-serif', w: '700' }, { f: '"Sacramento",cursive', w: '400' }, { f: '"Dancing Script",cursive', w: '700' }], cols: [['#ffd1dc', '#b5e3ff'], ['#fff3b0', '#ffc8dd'], ['#ffffff', '#c9e8d8']], n: 'Baby Shower', bpm: 95, fuente: '"Jost",Arial,sans-serif', peso: '700', filtro: 'saturate(1.05) contrast(.98) brightness(1.08)', tinte: 'rgba(255,215,230,.28)',
+  baby: { letras: 'fiesta', ritmo: { lo: .9, hi: 2.3, largo: 3.2, pL: .16, rafaga: 0 }, fuentes: [{ f: '"Fredoka",Arial,sans-serif', w: '600' }, { f: '"Quicksand",Arial,sans-serif', w: '700' }, { f: '"Sacramento",cursive', w: '400' }, { f: '"Dancing Script",cursive', w: '700' }], cols: [['#ffd1dc', '#b5e3ff'], ['#fff3b0', '#ffc8dd'], ['#ffffff', '#c9e8d8']], n: 'Baby Shower', bpm: 95, fuente: '"Jost",Arial,sans-serif', peso: '700', filtro: 'saturate(1.05) contrast(.98) brightness(1.08)', tinte: 'rgba(255,215,230,.28)',
     pool: ['fundido', 'fuga', 'zoom', 'flash', 'barrido'], sfx: ['sparkle', 'swish', 'hit'], leaks: .1, musica: { escala: 'pent', a1: 'piano', a2: 'marimba', a3: 'piano', cuerdas: 0, bajo: 'sub', perc: 'suave', hit: 'suave' } },
-  cumple: { ritmo: { lo: 1, hi: 2.3, largo: 3, pL: .12, rafaga: 0 }, fuentes: [{ f: '"Fredoka",Arial,sans-serif', w: '600' }, { f: '"Quicksand",Arial,sans-serif', w: '700' }, { f: '"Dancing Script",cursive', w: '700' }], cols: [['#ffffff', '#ffd1dc'], ['#fff3b0', '#ffc8dd'], ['#ffffff', '#b5e3ff']], n: 'Cumpleaños infantil', bpm: 110, fuente: '"Jost",Arial,sans-serif', peso: '700', filtro: 'saturate(1.12) contrast(1.04) brightness(1.06)', tinte: 'rgba(255,225,200,.16)',
+  cumple: { letras: 'fiesta', ritmo: { lo: 1, hi: 2.3, largo: 3, pL: .12, rafaga: 0 }, fuentes: [{ f: '"Fredoka",Arial,sans-serif', w: '600' }, { f: '"Quicksand",Arial,sans-serif', w: '700' }, { f: '"Dancing Script",cursive', w: '700' }], cols: [['#ffffff', '#ffd1dc'], ['#fff3b0', '#ffc8dd'], ['#ffffff', '#b5e3ff']], n: 'Cumpleaños infantil', bpm: 110, fuente: '"Jost",Arial,sans-serif', peso: '700', filtro: 'saturate(1.12) contrast(1.04) brightness(1.06)', tinte: 'rgba(255,225,200,.16)',
     pool: ['fundido', 'flash', 'zoom', 'barrido', 'fuga'], sfx: ['sparkle', 'swish', 'hit'], leaks: .1, musica: { escala: 'mayor', a1: 'piano', a2: 'marimba', a3: 'piano', cuerdas: 0, bajo: 'sub', perc: 'suave', hit: 'suave' } },
-  bautizo: { ritmo: { lo: 1.3, hi: 3, largo: 4, pL: .2, rafaga: 0 }, fuentes: [{ f: '"Cormorant Garamond",Georgia,serif', w: '600' }, { f: '"Playfair Display",Georgia,serif', w: '400' }, { f: '"Great Vibes",cursive', w: '400' }, { f: '"Cinzel",Georgia,serif', w: '500' }], cols: [['#ffffff', '#e9e4d6'], ['#fff8e1', '#d6e6f5'], ['#ffffff', '#f3e3c3']], n: 'Bautizo / Primera Comunión', bpm: 80, fuente: '"Cormorant Garamond",Georgia,serif', peso: '600', filtro: 'saturate(.98) contrast(1.02) brightness(1.1)', tinte: 'rgba(255,250,235,.3)',
+  bautizo: { letras: 'elegante', ritmo: { lo: 1.3, hi: 3, largo: 4, pL: .2, rafaga: 0 }, fuentes: [{ f: '"Cormorant Garamond",Georgia,serif', w: '600' }, { f: '"Playfair Display",Georgia,serif', w: '400' }, { f: '"Great Vibes",cursive', w: '400' }, { f: '"Cinzel",Georgia,serif', w: '500' }], cols: [['#ffffff', '#e9e4d6'], ['#fff8e1', '#d6e6f5'], ['#ffffff', '#f3e3c3']], n: 'Bautizo / Primera Comunión', bpm: 80, fuente: '"Cormorant Garamond",Georgia,serif', peso: '600', filtro: 'saturate(.98) contrast(1.02) brightness(1.1)', tinte: 'rgba(255,250,235,.3)',
     pool: ['fundido', 'flash', 'fuga', 'zoom'], sfx: ['sparkle', 'swish', 'hit'], leaks: .2, flashBlanco: true, musica: { escala: 'mayor', a1: 'piano', a2: 'piano', a3: 'piano', cuerdas: 0, pad: 1, bajo: 'sub', perc: 'ninguna', hit: 'suave' } },
   graduacion: { ritmo: { lo: .6, hi: 1.5, largo: 2.6, pL: .12, rafaga: 2 }, fuentes: [{ f: '"Anton",Impact,sans-serif', w: '400' }, { f: '"Bebas Neue",Impact,sans-serif', w: '400' }, { f: '"Oswald",Arial,sans-serif', w: '700' }, { f: '"Archivo Black",Arial,sans-serif', w: '400' }, { f: '"Alfa Slab One",serif', w: '400' }], cols: [['#ffd36b', '#ff8a00'], ['#ffffff', '#9ec5ff'], ['#f5f5f5', '#aab3c2'], ['#ffe27a', '#d4a017']], n: 'Graduación', bpm: 110, fuente: '"Arial Black",Impact,sans-serif', peso: '900', filtro: 'saturate(1.25) contrast(1.3) brightness(.95)', tinte: 'rgba(255,170,80,.22)',
     pool: ['barrido', 'barridoV', 'golpe', 'crash', 'glitch', 'flash', 'zoom'], sfx: ['whip', 'hit', 'riser', 'swish'], leaks: .06, musica: { escala: 'menor', a1: 'pad', a2: 'pluck', a3: 'piano', cuerdas: 1, bajo: 'synth', perc: 'epica', hit: 'taiko' } },
