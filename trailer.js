@@ -45,7 +45,11 @@ var TRANS = {
   latigo:   { n: 'Tirón con desenfoque',        d: 0.40, sfx: 'barrido' },
   quemado:  { n: 'Quemado de luz',              d: 0.56, sfx: 'flash' },
   barras:   { n: 'Barras y corte diagonal',     d: 0.80, sfx: 'zoom' },
-  negro:    { n: 'Salto por negro',             d: 0.34, sfx: 'corte' }
+  negro:    { n: 'Salto por negro',             d: 0.34, sfx: 'corte' },
+  suave:    { n: 'Disolvencia con zoom',        d: 0.32, sfx: 'suave' },
+  empuje:   { n: 'Empuje',                      d: 0.34, sfx: 'barrido' },
+  zoomSuave:{ n: 'Zoom suave',                  d: 0.30, sfx: 'zoom' },
+  flashSuave:{ n: 'Destello suave',             d: 0.22, sfx: 'flash' }
 };
 var POOL_RAPIDO = ['flash', 'glitch', 'barrido', 'barridoV', 'golpe', 'crash', 'zoom', 'franja'];
 
@@ -75,6 +79,16 @@ function trFuga(cx, W, H, A, B, q, sem){
   var a = Math.sin(q * PI); A(cx); cx.save(); cx.globalAlpha = ease(q); B(cx); cx.restore(); fugaLuz(cx, W, H, a, q, sem);
   cx.fillStyle = 'rgba(255,225,190,' + (a * .22).toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
 }
+/* Transiciones suaves para Reels */
+function trSuave(cx, W, H, A, B, q){ var e = ease(q); cx.save(); cx.translate(W / 2, H / 2); cx.scale(1 + .05 * e, 1 + .05 * e); cx.translate(-W / 2, -H / 2); A(cx); cx.restore(); cx.save(); cx.globalAlpha = e; var s = 1.05 - .05 * e; cx.translate(W / 2, H / 2); cx.scale(s, s); cx.translate(-W / 2, -H / 2); B(cx); cx.restore(); }
+function trEmpuje(cx, W, H, A, B, q, sem){
+  var e = ease(q), v = (sem || 0) % 2 === 1, d = v ? H : W, o = d * e, bl = Math.sin(q * PI) * d * .005;
+  cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H); cx.save(); if (bl > .5) cx.filter = 'blur(' + bl.toFixed(1) + 'px)';
+  cx.save(); cx.beginPath(); cx.rect(v ? 0 : -o, v ? -o : 0, W, H); cx.clip(); cx.translate(v ? 0 : -o, v ? -o : 0); A(cx); cx.restore();
+  cx.save(); cx.beginPath(); cx.rect(v ? 0 : d - o, v ? d - o : 0, W, H); cx.clip(); cx.translate(v ? 0 : d - o, v ? d - o : 0); B(cx); cx.restore(); cx.restore();
+}
+function trZoomSuave(cx, W, H, A, B, q){ var e = ease(q); cx.save(); cx.translate(W / 2, H / 2); cx.scale(1 + .14 * e, 1 + .14 * e); cx.translate(-W / 2, -H / 2); A(cx); cx.restore(); cx.save(); cx.globalAlpha = e; var s = 1.14 - .14 * e; cx.translate(W / 2, H / 2); cx.scale(s, s); cx.translate(-W / 2, -H / 2); B(cx); cx.restore(); }
+function trFlashSuave(cx, W, H, A, B, q){ (q < .5 ? A : B)(cx); var a = Math.pow(Math.sin(q * PI), 2) * .5; cx.fillStyle = 'rgba(255,246,232,' + a.toFixed(3) + ')'; cx.fillRect(0, 0, W, H); }
 function trFundido(cx, W, H, A, B, q){ A(cx); cx.save(); cx.globalAlpha = ease(q); B(cx); cx.restore(); }
 function glitchSobre(cx, W, H, t, a, sem){
   var R = rng(sem), n = 18, sh = H / n, i; cx.fillStyle = '#000'; cx.fillRect(0, 0, W, H);
@@ -156,7 +170,7 @@ function trNegro(cx, W, H, A, B, q){
   cx.fillStyle = '#020611'; cx.fillRect(0, 0, W, H);
   if (q < .5) { cx.globalAlpha = 1 - easeOut(q * 2); A(cx); } else { cx.globalAlpha = easeOut((q - .5) * 2); B(cx); } cx.globalAlpha = 1;
 }
-var FN_TR = { latigo: trLatigo, quemado: trQuemado, barras: trBarras, negro: trNegro, zoom: trZoom, flash: trFlash, glitch: trGlitch, franja: trFranja, barrido: trBarrido, barridoV: trBarridoV, golpe: trGolpe, crash: trCrash, fuga: trFuga, fundido: trFundido };
+var FN_TR = { latigo: trLatigo, quemado: trQuemado, barras: trBarras, negro: trNegro, zoom: trZoom, flash: trFlash, glitch: trGlitch, franja: trFranja, barrido: trBarrido, barridoV: trBarridoV, golpe: trGolpe, crash: trCrash, fuga: trFuga, fundido: trFundido, suave: trSuave, empuje: trEmpuje, zoomSuave: trZoomSuave, flashSuave: trFlashSuave };
 
 /* ---------- Niebla, título, sujeto ---------- */
 function niebla(cx, W, H, t, fuerza){
@@ -227,9 +241,19 @@ function planear1(o){
   function puntaje(c, a, b){ if (!c.pts || !c.pts.length) return .5; var i0 = Math.max(0, Math.floor(a / .5)), i1 = Math.min(c.pts.length - 1, Math.max(i0, Math.floor(b / .5))), s = 0, q; for (q = i0; q <= i1; q++) s += c.pts[q]; return s / (i1 - i0 + 1); }
   o.clips.forEach(function(c, k){ var nb = Math.max(1, Math.round(c.dur / (o.reels ? 2.6 : 3.8))), L = (c.dur - .1) / nb; for (var q = 0; q < nb; q++) blocks.push({ k: k, a: .04 + q * L, b: .04 + (q + 1) * L, cur: .04 + q * L, sc: o.reels ? puntaje(c, .04 + q * L, .04 + (q + 1) * L) : 0 }); });
   function mezclarCola(){
-    if (o.reels) { // Reels: se queda con los mejores momentos y los deja en orden de grabación
-      var rk = blocks.map(function(x){ x.cur = x.a; return { x: x, v: x.sc + R() * .04 }; }).sort(function(p, q2){ return q2.v - p.v; }), acum = 0, sel = [];
-      for (var z = 0; z < rk.length; z++) { sel.push(rk[z].x); acum += rk[z].x.b - rk[z].x.a; if (acum >= T * 1.25) break; }
+    if (o.reels) { // Reels: el mejor momento de cada clip; se descartan los que no aportan; orden de grabación
+      var cand = [], LW = 2.6;
+      o.clips.forEach(function(c, k){
+        var lw = Math.min(LW, Math.max(1, c.dur - .1)), cs = [], st0;
+        for (st0 = .04; st0 + lw <= c.dur - .02; st0 += .5) cs.push({ k: k, a: st0, b: st0 + lw, cur: st0, sc: puntaje(c, st0, st0 + lw) });
+        if (!cs.length) cs.push({ k: k, a: .04, b: Math.max(.5, c.dur - .04), cur: .04, sc: puntaje(c, 0, c.dur) });
+        cs.sort(function(p, q2){ return q2.sc - p.sc; });
+        var cupo = Math.min(4, 1 + Math.floor(c.dur / 14)), tom = [];
+        cs.forEach(function(w){ if (tom.length < cupo && tom.every(function(z){ return Math.abs(z.a - w.a) >= lw + .3; }) && (!tom.length || w.sc >= tom[0].sc - .12)) tom.push(w); });
+        tom.forEach(function(w, i2){ w.v = w.sc - i2 * .05 + R() * .03; cand.push(w); });
+      });
+      var nec = Math.floor((T - C - 7.2) / 1.6) + 3; cand.sort(function(p, q2){ return q2.v - p.v; });
+      var sel = cand.slice(0, Math.max(3, nec)); sel.forEach(function(x){ x.cur = x.a; });
       sel.sort(function(p, q2){ return p.k - q2.k || p.a - q2.a; }); cola = sel; return;
     }
     var arr = blocks.map(function(x){ x.cur = x.a; return x; });
@@ -240,7 +264,7 @@ function planear1(o){
   }
   mezclarCola();
   function tomar(S){
-    if (!cola.length) { agotado = true; mezclarCola(); }
+    if (!cola.length) { if (!o.reels) agotado = true; mezclarCola(); }
     var q, idx = -1, mx = -1, mi = -1;
     for (q = 0; q < cola.length; q++) { var bl = cola[q], rem = bl.b - bl.cur; if (rem >= S + .02 && (o.reels || bl.k !== prevCi || cola.length < 2)) { idx = q; break; } if (rem > mx) { mx = rem; mi = q; } }
     if (idx < 0) { for (q = 0; q < cola.length; q++) if (cola[q].b - cola[q].cur >= S + .02) { idx = q; break; } }
@@ -252,7 +276,7 @@ function planear1(o){
     var s = { i: segs.length, sec: sec, ci: bl.k, start: t, dur: dur, off: bl.cur, vel: v, ramp: ramp,
       z0: 1, z1: 1.08, fx: .5, fy: .5, pulse: false, crash: false, leak: false, glitch: false, fuegos: null };
     for (var kk in (extra || {})) s[kk] = extra[kk];
-    bl.cur += S + .01; prevCi = bl.k; cola.splice(tk.i, 1); if (bl.b - bl.cur >= .4) cola.push(bl);
+    bl.cur += S + .01; prevCi = bl.k; cola.splice(tk.i, 1); if (!o.reels && bl.b - bl.cur >= .4) cola.push(bl);
     segs.push(s); t += dur; return s;
   }
   var tAct2, tAct3;
@@ -263,8 +287,8 @@ function planear1(o){
     nuevo('rapido', 0, dIni, .9, false, { z0: 1, z1: 1.07, fx: .5, fy: .5 }); n2++;
     while (t < Tr - dFinR - .5) {
       if (cdI < cardT.length && cdI < frR.length && t >= cardT[cdI]) { tarjeta('tarjeta', Math.max(1.1, beat * 2), { texto: frR[cdI], fondo: cdI % 2 ? 'blanco' : 'negro', anim: 'difumina' }); cdI++; continue; }
-      var enR = EN ? EN(t) : .5, pr = t / Tr, baseR = pr < .12 ? 2.3 : pr > .88 ? 2 : 1.15 + (1 - enR) * 1.35, lenR = Math.max(1, Math.round((baseR * (.55 + R() * .95)) / beat)) * beat;
-      if (t + lenR > Tr - dFinR + .4) lenR = Math.max(beat, Math.round((Tr - dFinR - t) / beat) * beat);
+      var enR = EN ? EN(t) : .5, pr = t / Tr, tgtR = cola.length ? (Tr - dFinR - t) / (cola.length + 0) : 1.8, baseR = Math.max(1.05, Math.min(2.4, tgtR)) * (pr < .1 || pr > .9 ? 1.1 : .88 + .3 * (1 - enR)), lenR = Math.max(Math.ceil(1 / beat), Math.round((baseR * (.8 + R() * .4)) / beat)) * beat;
+      if (t + lenR > Tr - dFinR + .4) lenR = Math.max(Math.ceil(1 / beat) * beat, Math.round((Tr - dFinR - t) / beat) * beat);
       var zR = 1.01 + R() * .05;
       nuevo('rapido', 0, lenR, 1, false, { z0: zR, z1: zR + .04 + R() * .05, fx: .35 + R() * .3, fy: .35 + R() * .3, pulse: false }); n2++;
     }
@@ -336,7 +360,7 @@ function planear1(o){
     var a = segs[i], b = segs[i + 1], dm = Math.min(a.dur, b.dur);
     if (b.titulo) tipo = o.reels ? 'fundido' : 'quemado';
     else if (a.sec === 'tarjeta' || b.sec === 'tarjeta') tipo = 'corte';
-    else if (o.reels) { var rp = (o.esFuerte && o.esFuerte(b.start)) ? ['corte', 'corte', 'flash', 'latigo', 'fuga'] : ['corte', 'corte', 'corte', 'fundido']; if (a.dur < 1.1 || hayPrev) rp = ['corte']; tipo = rp[Math.floor(R() * rp.length)]; }
+    else if (o.reels) { var fu = o.esFuerte && o.esFuerte(b.start), rp = fu ? ['corte', 'corte', 'suave', 'zoomSuave', 'empuje', 'flashSuave'] : ['corte', 'corte', 'corte', 'suave', 'empuje']; if (a.dur < 1.1 || hayPrev) rp = ['corte']; tipo = rp[Math.floor(R() * rp.length)]; }
     else if (o.cine) { var cp = ['latigo', 'quemado', 'latigo', 'barras', 'latigo', 'negro', 'quemado'].filter(function(x){ return x !== prev; }); tipo = cp[Math.floor(R() * cp.length)]; }
     else if (a.sec === 'intro' && b.sec === 'intro') tipo = R() < .5 ? 'zoom' : 'fuga';
     else if (a.sec === 'intro' && b.sec === 'rapido') tipo = ['flash', 'crash', 'glitch', 'flash'][Math.floor(R() * 4)];
@@ -638,11 +662,20 @@ async function crearEscena(o){
         if (tr && tr.b >= 0) FN_TR[tr.tipo](cx, W, H, function(c2){ pintarSeg(c2, tr.a, t); }, function(c2){ pintarSeg(c2, tr.b, t); }, (t - (tr.t - tr.d / 2)) / tr.d, tr.sem);
         else pintarSeg(cx, segEn(t), t);
       }
+      var mw = o.marcaAgua; if (mw && mw.pos && mw.pos !== 'none' && mw.texto && !(trc && t >= P.tCierre - trc.d / 2)) marcaDeAgua(cx, W, H, mw);
       var ini = clamp(1 - t / .3, 0, 1); if (ini > 0) { cx.fillStyle = 'rgba(0,0,0,' + ini.toFixed(3) + ')'; cx.fillRect(0, 0, W, H); }
       var fin = P.total - t; if (fin < .7) { cx.fillStyle = 'rgba(0,0,0,' + clamp(1 - fin / .7, 0, 1).toFixed(3) + ')'; cx.fillRect(0, 0, W, H); }
     }
   };
   return esc;
+}
+
+/* ---------- Marca de agua opcional (texto pequeño y elegante sobre todo el video) ---------- */
+function marcaDeAgua(cx, W, H, m){
+  var fs = Math.round(Math.min(W, H) * .034), x = W / 2, y = H * .9, al = 'center', tx = String(m.texto);
+  if (m.pos === 'arriba') y = H * .07; else if (m.pos === 'esquina') { x = W - W * .05; y = H * .94; al = 'right'; }
+  cx.save(); cx.font = 'italic 600 ' + fs + 'px "Cormorant Garamond",Georgia,serif'; if ('letterSpacing' in cx) cx.letterSpacing = Math.round(fs * .08) + 'px';
+  cx.textAlign = al; cx.textBaseline = 'middle'; cx.shadowColor = 'rgba(0,0,0,.45)'; cx.shadowBlur = fs * .5; cx.fillStyle = 'rgba(255,255,255,.72)'; cx.fillText(tx, x, y); cx.restore();
 }
 
 /* ---------- Detectar el "golpe" de la canción ---------- */

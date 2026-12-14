@@ -28,6 +28,8 @@ function marcaGuardada(){
   try { var j = JSON.parse(localStorage.getItem('pn-clips-marca') || 'null'); if (j && j.lineas && j.lineas.length === 3) return j; } catch (e) {}
   return JSON.parse(JSON.stringify(MARCA_BASE));
 }
+function wmGuardada(){ try { var j = JSON.parse(localStorage.getItem('pn-clips-wm') || 'null'); if (j && j.pos) return j; } catch (e) {} return { pos: 'none', texto: '' }; }
+function wmGuardar(w){ try { localStorage.setItem('pn-clips-wm', JSON.stringify(w)); } catch (e) {} }
 function marcaGuardar(m){ try { localStorage.setItem('pn-clips-marca', JSON.stringify(m)); } catch (e) {} }
 function efectosDe(tpl){ return tpl === 'tr' && root.Trailer ? [['auto', 'Automático (al azar)']].concat(Object.keys(root.Trailer.TRANS).map(function(k){ return [k, root.Trailer.TRANS[k].n]; })) : EFECTOS; }
 
@@ -316,7 +318,7 @@ function segmentar(cnv){
 function montar(el, A){
   A = A || {};
   var aviso = A.aviso || function(t){ alert(t); };
-  var st = { clips: [], audio: null, bpm: 120, ini: 0, ocupado: false, cancelar: false, fmt: 'v', titulo: '', subtitulo: '', beatsEsc: 4, cierre: true, cine: false, reels: false, frases: '', efectos: false, volM: 0.9, volE: 0.7, esc: null, fases: {}, tpl: 'tr', n1: '', e1: 'Novia', n2: '', e2: 'Novio', semilla: 1 + Math.floor(Math.random() * 9970), total: 45, alinear: true, marca: marcaGuardada(), cal: 'fhd', t: 0, play: false, caras: {}, mix: null, mixK: '' };
+  var st = { clips: [], audio: null, bpm: 120, ini: 0, ocupado: false, cancelar: false, fmt: 'v', titulo: '', subtitulo: '', beatsEsc: 4, cierre: true, cine: false, reels: false, frases: '', efectos: false, volM: 0.9, volE: 0.7, esc: null, fases: {}, tpl: 'tr', n1: '', e1: 'Novia', n2: '', e2: 'Novio', semilla: 1 + Math.floor(Math.random() * 9970), total: 45, alinear: true, marca: marcaGuardada(), wm: wmGuardada(), cal: 'fhd', t: 0, play: false, caras: {}, mix: null, mixK: '' };
   st.ev = 'boda'; st.total = 30; st.bpm = 85; st.n2on = false; st.demo = false;
   var ETQ = { boda: ['Novia', 'Novio'], quince: ['Quinceañera', ''], revelacion: ['Mamá', 'Papá'], baby: ['Mamá', 'Papá'], bautizo: ['Bautizo', ''], graduacion: ['Graduada', 'Graduado'], otro: ['', ''] };
   st.e1 = ETQ.boda[0]; st.e2 = ETQ.boda[1];
@@ -338,6 +340,7 @@ function montar(el, A){
   '<span class="cl-g"><span class="cl-lb">Evento:</span><select class="cl-sel" id="cl-ev">' + EVS.map(function(e){ return '<option value="' + e[0] + '">' + e[1] + '</option>'; }).join('') + '</select></span>' +
   '<span class="cl-g"><span class="cl-lb">Estilo:</span><select class="cl-sel" id="cl-es"><option value="0">Clásico</option><option value="1">Cinematográfico</option><option value="2">Reels (1 minuto)</option></select></span>' +
   '<div id="cl-frw" hidden style="flex-basis:100%;margin-top:.5rem"><input id="cl-fr" class="pn-in" style="width:100%" placeholder="Frases de las tarjetas separadas por | (opcional). Ej: ALGO GRANDE | VIENE EN CAMINO | ¿ESTÁS LISTO?"></div>' +
+  '<span class="cl-g"><span class="cl-lb">Marca de agua:</span><select class="cl-sel" id="cl-wm"><option value="none">Sin marca</option><option value="abajo">Abajo (centro)</option><option value="esquina">Esquina inferior</option><option value="arriba">Arriba (centro)</option></select></span>' +
   '<span class="cl-g"><span class="cl-lb">Duración:</span><select class="cl-sel" id="cl-dtot">' + DURS.map(function(d){ return '<option value="' + d + '">' + d + ' s</option>'; }).join('') + '</select></span>' +
   '<span class="cl-g"><span class="cl-lb">Música:</span><select class="cl-sel" id="cl-mus"><option value="auto">Sin música</option><option value="mia">Subir mi canción…</option></select></span>' +
   '<button class="vs-chip" type="button" id="cl-otra">↻ Otra versión</button></div>' +
@@ -350,6 +353,7 @@ function montar(el, A){
   '<button class="pn-btn" type="button" id="cl-gen">Generar y descargar MP4</button><button class="pn-btn sec" type="button" id="cl-can" hidden>Cancelar</button></div><small class="vs-res" id="cl-res"></small><small class="vs-res" id="cl-plan"></small></div></div>' +
   '<details class="cl-more"><summary>Más opciones (sonido, cierre con tu marca)</summary><div class="pn-card" style="margin-top:.6rem">' +
   '<div class="pn-row"><label><input id="cl-fx" type="checkbox"> Efectos de sonido (opcional)</label><label><input id="cl-ci2" type="checkbox" checked> Tarjeta final con mi marca (4 s)</label></div>' +
+  '<div class="pn-row"><label>Texto de la marca de agua <input id="cl-wmt" type="text" class="pn-in" maxlength="40" placeholder="Alexander Ge Erre"></label></div>' +
   '<div class="pn-row"><label>Volumen música <input id="cl-vm" type="range" min="0" max="1" step="0.05" value="0.9"></label><label>Volumen efectos <input id="cl-ve" type="range" min="0" max="1" step="0.05" value="0.7"></label></div>' +
   '<div id="cl-au" hidden><p class="pn-s">Usando tu canción: <b id="cl-an"></b> <button class="pn-btn sec" type="button" id="cl-aq">Quitar y usar música automática</button></p><div class="pn-row"><label>Ritmo (pulsos por minuto) <input id="cl-bpm" type="number" min="50" max="220" step="0.5" style="width:6rem"></label><label>Empezar en el segundo <input id="cl-ini" type="number" min="0" step="0.1" style="width:6rem"></label></div><div class="pn-row"><label><input id="cl-al" type="checkbox" checked> Hacer coincidir la parte más fuerte de la canción con el golpe del video</label></div></div>' +
   '<input id="cl-a" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac" hidden><div id="cl-mc"></div></div></details>' +
@@ -375,7 +379,7 @@ function montar(el, A){
   function controles(){ var d = st.esc ? st.esc.duracion : duracionTotal(), sk = q('cl-t0'); if (document.activeElement !== sk) sk.value = d ? Math.round(st.t / d * 1000) : 0; q('cl-tm').textContent = mmss(st.t) + ' / ' + mmss(d); q('cl-play').textContent = st.play ? '❚❚' : '▶'; }
   function pintarOpc(){ var d = dims(); q('cl-dev').className = 'np-dev ' + st.fmt; q('cl-res').textContent = d[0] + ' × ' + d[1] + ' px'; el.querySelectorAll('[data-clf]').forEach(function(b){ b.classList.toggle('on', b.dataset.clf === st.fmt); }); el.querySelectorAll('[data-clq]').forEach(function(b){ b.classList.toggle('on', b.dataset.clq === st.cal); }); }
   function totalPedido(){ var T = st.total; if (st.audio) T = Math.min(T, Math.max(10, Math.floor(st.audio.dur - 1))); return T; }
-  function opcionesPlan(){ var pf = PERFIL(), pb = root.Trailer && root.Trailer.PERFILES[st.ev], nn = [st.n1, st.n2on || (pb && pb.nombres2) ? st.n2 : ''].filter(Boolean).join(' & '), mk = st.marca || {}; return { cine: !!st.cine, reels: !!st.reels, frases: String(st.frases || '').split('|'), finalTop: nn ? (pb ? pb.n : '') : '', finalMain: nn || (pb ? pb.n : ''), finalSub: 'Fotografía y video', finalCreditos: [mk.nombre || 'Alexander Ge Erre'], bpm: st.audio ? st.bpm : (pf ? pf.bpm : st.bpm), clips: st.clips, nombre1: st.n1, nombre2: st.n2on || (pf && pf.nombres2) ? st.n2 : '', cierre: st.cierre, semilla: st.semilla, total: totalPedido(), perfil: pf, musicaAuto: false, pulsos: pulsosPlan(), energia: energiaPlan(), esFuerte: fuertePlan() }; }
+  function opcionesPlan(){ var pf = PERFIL(), pb = root.Trailer && root.Trailer.PERFILES[st.ev], nn = [st.n1, st.n2on || (pb && pb.nombres2) ? st.n2 : ''].filter(Boolean).join(' & '), mk = st.marca || {}; return { marcaAgua: { pos: st.wm.pos, texto: st.wm.texto || (mk.nombre || 'Alexander Ge Erre') }, cine: !!st.cine, reels: !!st.reels, frases: String(st.frases || '').split('|'), finalTop: nn ? (pb ? pb.n : '') : '', finalMain: nn || (pb ? pb.n : ''), finalSub: 'Fotografía y video', finalCreditos: [mk.nombre || 'Alexander Ge Erre'], bpm: st.audio ? st.bpm : (pf ? pf.bpm : st.bpm), clips: st.clips, nombre1: st.n1, nombre2: st.n2on || (pf && pf.nombres2) ? st.n2 : '', cierre: st.cierre, semilla: st.semilla, total: totalPedido(), perfil: pf, musicaAuto: false, pulsos: pulsosPlan(), energia: energiaPlan(), esFuerte: fuertePlan() }; }
   function ini0(){ var R = st.audio && st.audio.ritmo; if (!R || R.beats.length < 8) return null; var b = R.beats.find(function(t){ return t >= .1; }); return b == null ? 0 : b; }
   function pulsosPlan(){ var R = st.audio && st.audio.ritmo, i0 = ini0(); if (i0 == null) return null; return R.beats.filter(function(t){ return t >= i0; }).map(function(t){ return t - i0; }); }
   function energiaPlan(){ var R = st.audio && st.audio.ritmo, i0 = ini0(); if (i0 == null) return null; return function(t){ return root.Ritmo.energiaEn(R, i0 + t); }; }
@@ -443,7 +447,7 @@ function montar(el, A){
         var luz = r.L < .12 ? r.L / .12 * .4 : r.L > .92 ? .5 : 1 - Math.min(1, Math.abs(r.L - .5) / .55) * .5;
         var nit = clamp((r.lap - s5) / ((s95 - s5) || 1), 0, 1), col = clamp(r.sat / .35, 0, 1), con = clamp(r.sd / .22, 0, 1);
         var mov = r.df < .012 ? .45 : r.df > .16 ? .15 : 1 - Math.abs(r.df - .05) / .12;
-        return clamp(.27 * luz + .27 * nit + .14 * col + .1 * con + .12 * Math.max(0, mov) + .35 * r.cara * (r.cara > 0 ? 1 : 0), 0, 1.2);
+        return clamp(.27 * luz + .27 * nit + .14 * col + .1 * con + .12 * Math.max(0, mov) + .18 * r.cara, 0, 1.2);
       });
     });
   }
@@ -568,6 +572,9 @@ function montar(el, A){
   q('cl-n2').oninput = function(){ st.n2 = q('cl-n2').value.trim(); st.esc = null; vista(); };
   q('cl-e1').oninput = function(){ st.e1 = q('cl-e1').value.trim(); st.esc = null; vista(); };
   q('cl-e2').oninput = function(){ st.e2 = q('cl-e2').value.trim(); st.esc = null; vista(); };
+  q('cl-wm').value = st.wm.pos; q('cl-wmt').value = st.wm.texto || '';
+  q('cl-wm').onchange = function(){ parar(); st.wm.pos = q('cl-wm').value; wmGuardar(st.wm); st.esc = null; vista(); };
+  q('cl-wmt').onchange = function(){ st.wm.texto = q('cl-wmt').value.trim(); wmGuardar(st.wm); st.esc = null; vista(); };
   q('cl-ci2').onchange = function(){ st.cierre = q('cl-ci2').checked; q('cl-ci').checked = st.cierre; st.esc = null; vista(); };
   q('cl-ci').onchange = function(){ st.cierre = q('cl-ci').checked; q('cl-ci2').checked = st.cierre; st.esc = null; vista(); };
   q('cl-otra').onclick = function(){ st.semilla = 1 + Math.floor(Math.random() * 9970); st.esc = null; vista(); estado('Nueva versión: los efectos y su orden cambiaron.'); };
