@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Generador de presets · Alexander Ge Erre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--f:#F7F3EC;--c:#fff;--t:#2E2924;--s:#8C8276;--l:#E2D9CA;--a:#A67C52;--p:#EDE6DA}
+@media(prefers-color-scheme:dark){:root{--f:#1C1917;--c:#242120;--t:#EFE9E1;--s:#A0978B;--l:#34302B;--a:#C9A877;--p:#2B2724}}
+*{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font-family:Jost,system-ui,sans-serif;line-height:1.45}
+h1,h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:500;margin:0}h1{font-size:2.4rem}h2{font-size:1.4rem;margin-bottom:.4rem}
+.w{max-width:1280px;margin:0 auto;padding:1.4rem 1.2rem 5rem}.s{color:var(--s);font-size:.92rem}
+.b{background:var(--t);color:var(--f);border:1px solid var(--t);padding:.6rem 1.25rem;border-radius:999px;cursor:pointer;font:inherit;font-size:.95rem}
+.b.sec{background:none;color:var(--t);border-color:var(--l)}.b:disabled{opacity:.45;cursor:default}
+.card{background:var(--c);border:1px solid var(--l);border-radius:16px;padding:1.1rem;margin:.8rem 0}
+#drop{border:1.5px dashed var(--s);border-radius:16px;padding:2.4rem 1rem;text-align:center;cursor:pointer;background:var(--c)}
+#drop.on{border-color:var(--a);background:var(--p)}
+.top{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:1.2rem;align-items:start}
+@media(max-width:860px){.top{grid-template-columns:1fr}}
+#orig{width:100%;border-radius:12px;display:block;background:var(--l)}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:1000px){#grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:640px){#grid{grid-template-columns:repeat(2,1fr)}}
+.v{position:relative;border:2px solid transparent;border-radius:12px;overflow:hidden;cursor:pointer;background:var(--l);padding:0}
+.v canvas{width:100%;display:block}.v span{position:absolute;left:0;right:0;bottom:0;padding:.35rem .6rem;font-size:.78rem;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65))}
+.v.on{border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 30%,transparent)}
+.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:.7rem 0}
+input[type=text]{padding:.55rem .8rem;border:1px solid var(--l);border-radius:10px;background:var(--c);color:var(--t);font:inherit;min-width:14rem}
+#big{width:100%;border-radius:12px;display:block;background:var(--l)}
+.par{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.2rem .9rem;font-size:.85rem;margin-top:.6rem}.par div{display:flex;justify-content:space-between;border-bottom:1px solid var(--l);padding:.2rem 0}
+.par b{font-weight:500}
+#prog{height:4px;background:var(--l);border-radius:4px;overflow:hidden;margin:.6rem 0}#prog i{display:block;height:100%;width:0;background:var(--a);transition:width .2s}
+details summary{cursor:pointer;color:var(--s)}
+.pasos{counter-reset:p;padding-left:0;list-style:none}.pasos li{counter-increment:p;padding-left:2rem;position:relative;margin:.5rem 0}
+.pasos li:before{content:counter(p);position:absolute;left:0;top:0;width:1.4rem;height:1.4rem;border-radius:50%;background:var(--t);color:var(--f);font-size:.78rem;display:grid;place-items:center}
+</style></head><body><div class="w">
+<h1>Generador de presets</h1>
+<p class="s">Sube una foto (RAW o JPG), prueba estilos hechos a la medida de esa foto y descarga el preset para Lightroom.</p>
+
+<div id="drop"><b>Toca aquí o arrastra tu foto</b><div class="s">RAW (ARW, NEF, CR2, DNG…) o JPG · se queda en tu computadora, no se sube a internet</div>
+<input id="file" type="file" accept=".arw,.nef,.cr2,.cr3,.dng,.raf,.orf,.rw2,.jpg,.jpeg,.png,image/*" hidden></div>
+<p class="s" id="msg"></p>
+
+<div id="work" hidden>
+ <div class="top">
+  <div class="card"><canvas id="orig"></canvas><p class="s" id="info" style="margin:.6rem 0 0"></p></div>
+  <div>
+   <div class="row"><button class="b" id="nuevas">Otras 12 distintas</button><button class="b sec" id="mas" disabled>Más como la elegida</button><span class="s" id="estado"></span></div>
+   <div id="prog"><i></i></div>
+   <div id="grid"></div>
+  </div>
+ </div>
+ <div class="card" id="sel" hidden>
+  <h2 id="selN">Estilo elegido</h2>
+  <div class="top">
+   <div><canvas id="big"></canvas><div class="row"><button class="b sec" id="cmp">Mantén pulsado para ver el original</button></div></div>
+   <div>
+    <div class="row"><input id="nom" type="text" placeholder="Nombre del preset" maxlength="40"></div>
+    <label class="s" style="display:flex;gap:.4rem;align-items:flex-start"><input type="checkbox" id="inc" style="margin-top:.25rem"> Incluir también los ajustes propios de esta foto (exposición, luces y sombras). Lo que ves en pantalla es exactamente lo que lleva el archivo: si lo marcas o desmarcas, las imágenes se actualizan. Sin marcar = preset para todo un lote.</label>
+    <div class="row"><button class="b" id="bajar">Descargar preset (.xmp)</button></div>
+    <div class="par" id="par"></div>
+   </div>
+  </div>
+ </div>
+ <div class="card"><h2>Cómo usar el preset en Lightroom</h2>
+  <ol class="pasos"><li><b>Lightroom Classic:</b> módulo Revelar → panel Preajustes (izquierda) → botón «+» → <i>Importar preajustes…</i> → elige el .xmp descargado.</li>
+  <li><b>Lightroom (nube / móvil):</b> Ajustes preestablecidos → ⋯ → <i>Importar ajustes preestablecidos</i> → elige el .xmp.</li>
+  <li>Abre una de tus fotos, aplica el preset y ajusta el control <i>Cantidad</i> si hace falta.</li>
+  <li>Para el resto: selecciona todas las fotos, aplica el preset y usa <i>Ajuste automático</i> o tu plugin para la exposición de cada una.</li></ol></div>
+</div>
+<p class="s" style="text-align:center;margin-top:2rem;font-size:.75rem;opacity:.6">Generador de presets V1.0.0.42</p>
+</div>
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s)};
+var IDX=['Rojo','Naranja','Amarillo','Verde','Aqua','Azul','Púrpura','Magenta'], HC=[0,30,60,120,180,240,270,320];
+var WS=300, DS=520;           // ancho de análisis y de vistas
+var SRC=null, AN=null, SEL=null, TOKEN=0, ORIENT=1, INC=false, PICK=[];
+var SEED=1; function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function cl(x,a,b){return x<a?a:x>b?b:x}
+function sm(a,b,x){x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
+
+/* ---------- Lectura de la foto (RAW: se usa la vista previa grande incrustada) ---------- */
+function jpegEnd(u,s){ // recorre los bloques del JPEG y devuelve el final, o -1
+  var i=s+2,n=u.length;
+  while(i+4<n){
+    if(u[i]!==0xFF){return -1}
+    var m=u[i+1]; if(m===0xFF){i++;continue}
+    if(m===0xD9)return i+2;
+    if(m===0xD8||(m>=0xD0&&m<=0xD7)||m===0x01){i+=2;continue}
+    var L=(u[i+2]<<8)|u[i+3]; i+=2+L;
+    if(m===0xDA){ // datos comprimidos: hasta el próximo marcador real
+      while(i+1<n){ if(u[i]===0xFF){var q=u[i+1]; if(q!==0&&!(q>=0xD0&&q<=0xD7)&&q!==0xFF)break} i++ }
+    }
+  }
+  return -1;
+}
+function leerOrient(buf){
+  try{var d=new DataView(buf),le=d.getUint16(0)===0x4949; if(d.getUint16(2,le)!==42)return 1;
+    var o=d.getUint32(4,le),n=d.getUint16(o,le);
+    for(var i=0;i<n;i++){var e=o+2+i*12; if(d.getUint16(e,le)===0x0112)return d.getUint16(e+8,le)}
+  }catch(e){} return 1;
+}
+async function abrirArchivo(f){
+  var ext=(f.name.split('.').pop()||'').toLowerCase(), buf=await f.arrayBuffer();
+  if(/^(jpe?g|png|webp)$/.test(ext)||/^image\/(jpeg|png|webp)/.test(f.type)){
+    var bm=await createImageBitmap(new Blob([buf],{type:f.type||'image/jpeg'}),{imageOrientation:'from-image'});
+    return {bm:bm,nota:'Foto normal (JPG/PNG).'};
+  }
+  var u=new Uint8Array(buf),best=null,i,n=u.length-3;
+  for(i=0;i<n;i++){
+    if(u[i]===0xFF&&u[i+1]===0xD8&&u[i+2]===0xFF){
+      var e=jpegEnd(u,i); if(e>0){var len=e-i; if(!best||len>best.len)best={s:i,len:len}; i=i+Math.min(len-1,2)}
+    }
+  }
+  if(!best||best.len<30000)throw new Error('No encontré una vista previa dentro de ese RAW. Exporta la foto como JPG desde Lightroom y súbela.');
+  var bm2=await createImageBitmap(new Blob([u.subarray(best.s,best.s+best.len)],{type:'image/jpeg'}),{imageOrientation:'from-image'});
+  var o=leerOrient(buf), rot=o;
+  if((o===6||o===8)&&bm2.width>bm2.height){ // si el JPG no traía orientación propia se aplica la del RAW
+    var c=document.createElement('canvas'),sw=(o===6||o===8);c.width=sw?bm2.height:bm2.width;c.height=sw?bm2.width:bm2.height;
+    var x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(o===6?Math.PI/2:o===8?-Math.PI/2:o===3?Math.PI:0);x.drawImage(bm2,-bm2.width/2,-bm2.height/2);
+    bm2=await createImageBitmap(c)
+  }
+  return {bm:bm2,nota:'RAW: se usa la vista previa grande que la cámara guarda dentro del archivo ('+bm2.width+'×'+bm2.height+').'};
+}
+function redim(bm,w){var h=Math.round(bm.height*w/bm.width),c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(bm,0,0,w,h);return x.getImageData(0,0,w,h)}
+
+/* ---------- Análisis de la foto ---------- */
+function analizar(img){
+  var d=img.data,n=img.width*img.height,i,hist=new Uint32Array(256),sr=0,sg=0,sb=0,sat=0,sk=0,skH=0,skS=0,skN=0;
+  for(i=0;i<d.length;i+=4){var r=d[i],g=d[i+1],b=d[i+2],L=(.2126*r+.7152*g+.0722*b)|0;hist[L]++;sr+=r;sg+=g;sb+=b;
+    var mx=Math.max(r,g,b),mn=Math.min(r,g,b);sat+=mx?(mx-mn)/mx:0;
+    var Cb=128-.168736*r-.331264*g+.5*b,Cr=128+.5*r-.418688*g-.081312*b; // piel en YCbCr
+    if(Cb>77&&Cb<127&&Cr>133&&Cr<173&&L>50&&L<235){skN++;skS+=mx?(mx-mn)/mx:0;}}
+  function pc(p){var a=0,t=n*p;for(var k=0;k<256;k++){a+=hist[k];if(a>=t)return k/255}return 1}
+  var m=(sr+sg+sb)/(3*n*255);
+  return {w:img.width,h:img.height,p1:pc(.01),p5:pc(.05),p50:pc(.5),p95:pc(.95),p99:pc(.99),mean:m,sat:sat/n,
+    clipHi:0,clipLo:0,skin:skN/n,skinSat:skN?skS/skN:0,
+    // correcciones propias de esta foto
+    ev:cl((0.46-pc(.5))*2.4,-1.5,1.5),hiAdd:pc(.99)>.985?-18:pc(.95)>.9?-8:0,shAdd:pc(.05)<.04?18:pc(.05)<.09?8:0};
+}
+
+/* ---------- Motor de revelado (imita los ajustes de Lightroom) ---------- */
+var S2L=new Float32Array(256);for(var q=0;q<256;q++){var v=q/255;S2L[q]=v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}
+var L2S=new Float32Array(4097);for(var q2=0;q2<=4096;q2++){var l=q2/4096;L2S[q2]=l<=.0031308?l*12.92:1.055*Math.pow(l,1/2.4)-.055}
+function l2s(x){return L2S[(cl(x,0,1)*4096)|0]}
+function hsl2rgb(h,s,l){var c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2,r,g,b;h=((h%360)+360)%360;
+  if(h<60){r=c;g=x;b=0}else if(h<120){r=x;g=c;b=0}else if(h<180){r=0;g=c;b=x}else if(h<240){r=0;g=x;b=c}else if(h<300){r=x;g=0;b=c}else{r=c;g=0;b=x}return [r+m,g+m,b+m]}
+function curvaLUT(ys){ // ys: 5 desplazamientos (0,64,128,192,255) -> LUT de 256 con interpolación suave
+  var X=[0,64,128,192,255],lut=new Float32Array(256),k;
+  var Y=ys.map(function(d,i){return cl(X[i]/255+d/255,0,1)});
+  var m=[],dx=[],dy=[],i;for(i=0;i<4;i++){dx[i]=X[i+1]-X[i];dy[i]=(Y[i+1]-Y[i])/dx[i]}
+  m[0]=dy[0];m[4]=dy[3];for(i=1;i<4;i++)m[i]=dy[i-1]*dy[i]<=0?0:(dy[i-1]+dy[i])/2;
+  for(k=0;k<256;k++){var s=k<64?0:k<128?1:k<192?2:3,t=(k-X[s])/dx[s],t2=t*t,t3=t2*t;
+    lut[k]=cl((2*t3-3*t2+1)*Y[s]+(t3-2*t2+t)*dx[s]*m[s]+(-2*t3+3*t2)*Y[s+1]+(t3-t2)*dx[s]*m[s+1],0,1)}
+  return lut;
+}
+function boxBlur(a,w,h,r){var t=new Float32Array(a.length),o=new Float32Array(a.length),x,y,k,s,c;
+  for(y=0;y<h;y++){s=0;c=0;for(x=-r;x<=r;x++){var xx=cl(x,0,w-1);s+=a[y*w+xx];c++}for(x=0;x<w;x++){t[y*w+x]=s/c;var a1=cl(x+r+1,0,w-1),a0=cl(x-r,0,w-1);s+=a[y*w+a1]-a[y*w+a0]}}
+  for(x=0;x<w;x++){s=0;c=0;for(y=-r;y<=r;y++){s+=t[cl(y,0,h-1)*w+x];c++}for(y=0;y<h;y++){o[y*w+x]=s/c;s+=t[cl(y+r+1,0,h-1)*w+x]-t[cl(y-r,0,h-1)*w+x]}}
+  return o}
+function render(img,P,withEV){
+  var w=img.width,h=img.height,src=img.data,out=new ImageData(w,h),o=out.data,N=w*h,i;
+  var ev=withEV?Math.pow(2,P.ev||0):1,cLUT=curvaLUT(P.cv),cR=curvaLUT(P.cr),cB=curvaLUT(P.cb);
+  var lumB=null; if(P.cla){var Lg=new Float32Array(N);for(i=0;i<N;i++)Lg[i]=(.2126*src[i*4]+.7152*src[i*4+1]+.0722*src[i*4+2])/255;lumB=boxBlur(Lg,w,h,Math.max(2,Math.round(w*.025)))}
+  var con=P.con/100,hi=(P.hi+(withEV?P.hiAdd:0))/100,sh=(P.sh+(withEV?P.shAdd:0))/100,wh=P.wh/100,bl=P.bl/100,vib=P.vib/100,sat=P.sat/100;
+  var g=P.gr,tint=function(t){var c=hsl2rgb(t[0],1,.5),lu=.2126*c[0]+.7152*c[1]+.0722*c[2];return [c[0]-lu,c[1]-lu,c[2]-lu,t[1]/100*.35]};
+  var tS=tint(g.sh),tM=tint(g.mid),tH=tint(g.hi),bal=(g.bal||0)/100;
+  var hueSh=[],satM=[],lumS=[];for(i=0;i<8;i++){hueSh[i]=P.hsl[0][i]*.3; /* calibración aproximada: ±100 en Lightroom ≈ ±30° (pendiente de verificar con Lightroom real) */satM[i]=P.hsl[1][i]/100;lumS[i]=P.hsl[2][i]/100*.25}
+  var hasHSL=P.hsl.some(function(a){return a.some(function(x){return x})});
+  for(i=0;i<N;i++){
+    var k=i*4,r=S2L[src[k]]*ev,gg=S2L[src[k+1]]*ev,b=S2L[src[k+2]]*ev;
+    r=l2s(r);gg=l2s(gg);b=l2s(b);
+    var L=.2126*r+.7152*gg+.0722*b,dL=0;
+    var hm=L*L,sm_=(1-L)*(1-L);
+    dL+=hi*.28*hm+sh*.28*sm_+wh*.16*sm(.62,1,L)+bl*.14*(1-sm(0,.34,L));
+    var L1=L+dL; L1=cl(L1,0,1);
+    if(con>0){L1=L1<.5?.5*Math.pow(2*L1,1+con*.9):1-.5*Math.pow(2*(1-L1),1+con*.9)}else if(con<0){L1=.5+(L1-.5)*(1+con*.6)}
+    if(lumB){var mid=4*L*(1-L);L1+=P.cla/100*.55*(L-lumB[i])*mid}
+    L1=cLUT[(cl(L1,0,1)*255)|0];
+    var sc=(L1+.003)/(L+.003); if(sc>3)sc=3;
+    r*=sc;gg*=sc;b*=sc;
+    r=cR[(cl(r,0,1)*255)|0];b=cB[(cl(b,0,1)*255)|0];
+    // el curvado por canal solo desplaza el color: se compensa la luminosidad
+    r=cl(r,0,1);gg=cl(gg,0,1);b=cl(b,0,1);
+    var Lc=.2126*r+.7152*gg+.0722*b;
+    // vibrance / saturation / HSL
+    var mx=Math.max(r,gg,b),mn=Math.min(r,gg,b),dd=mx-mn,s0=mx?dd/mx:0;
+    if(dd>1e-4){
+      var hh=mx===r?((gg-b)/dd+(gg<b?6:0)):mx===gg?((b-r)/dd+2):((r-gg)/dd+4);hh*=60;
+      var skinP=(hh>8&&hh<50)?.55:1; // vibrance cuida la piel
+      var sf=1+sat+vib*(1-s0)*skinP,hs=0,ls=0;
+      if(hasHSL){var a=0;while(a<7&&hh>=HC[a+1])a++;var a2=a===7?0:a+1,hc1=HC[a],hc2=a===7?360:HC[a+1],t=(hh-hc1)/(hc2-hc1),w2=t,w1=1-t;
+        hs=hueSh[a]*w1+hueSh[a2]*w2;sf*=1+satM[a]*w1+satM[a2]*w2;ls=lumS[a]*w1+lumS[a2]*w2;hh+=hs}
+      if(sf<0)sf=0;
+      var rr=Lc+(r-Lc)*sf,g2=Lc+(gg-Lc)*sf,bb=Lc+(b-Lc)*sf;
+      if(hs){var mx2=Math.max(rr,g2,bb),mn2=Math.min(rr,g2,bb),l2=(mx2+mn2)/2,s2=mx2===mn2?0:(mx2-mn2)/(1-Math.abs(2*l2-1)),c2=hsl2rgb(hh,Math.min(1,s2),l2);rr=c2[0];g2=c2[1];bb=c2[2]}
+      if(ls){rr+=ls*(1-rr);g2+=ls*(1-g2);bb+=ls*(1-bb);if(ls<0){rr=rr;}}
+      r=rr;gg=g2;b=bb;
+    }
+    // etalonaje de color
+    var Lq=.2126*r+.7152*gg+.0722*b,ws=Math.pow(1-Lq,1.6)*(1-Math.max(0,bal)),wh2=Math.pow(Lq,1.6)*(1+Math.min(0,bal)),wm=4*Lq*(1-Lq);
+    r+=tS[0]*tS[3]*ws+tM[0]*tM[3]*wm+tH[0]*tH[3]*wh2;gg+=tS[1]*tS[3]*ws+tM[1]*tM[3]*wm+tH[1]*tH[3]*wh2;b+=tS[2]*tS[3]*ws+tM[2]*tM[3]*wm+tH[2]*tH[3]*wh2;
+    if(P.vig){var px=(i%w)/w-.5,py=((i/w)|0)/h-.5,rd=Math.sqrt(px*px+py*py)*1.41,f=1+P.vig/100*sm(P.vm/100*.7,1.1,rd);r*=f;gg*=f;b*=f}
+    o[k]=cl(r,0,1)*255+.5;o[k+1]=cl(gg,0,1)*255+.5;o[k+2]=cl(b,0,1)*255+.5;o[k+3]=255;
+  }
+  return out;
+}
+
+/* ---------- Estilos ---------- */
+function R(a,b){return a+(b-a)*SEED()}
+function V(a,b){return [R(a,b)]}
+var LOOKS=[
+ {n:'Cálido película',f:function(){return {con:R(8,22),hi:R(-35,-15),sh:R(15,35),wh:R(-10,5),bl:R(-12,0),vib:R(0,12),sat:R(-14,-4),cla:0,cv:[R(8,16),R(-2,3),0,R(-3,2),R(-3,-8)],cr:[0,0,R(3,6),0,0],cb:[0,0,R(-4,-8),0,0],
+   gr:{sh:[R(205,230),R(8,18)],mid:[R(28,40),R(4,8)],hi:[R(36,50),R(10,22)],bal:0},hsl:[[0,0,0,R(-8,-18),0,0,0,0],[0,R(-4,4),0,R(-20,-35),0,R(-10,-20),0,0],[0,R(4,12),0,0,0,0,0,0]],grain:R(12,22),vig:R(-4,-10)}}},
+ {n:'Aireado luminoso',f:function(){return {con:R(-12,-2),hi:R(-45,-25),sh:R(25,45),wh:R(10,25),bl:R(5,20),vib:R(5,15),sat:R(-10,-2),cla:0,cv:[R(6,12),R(2,6),R(2,5),0,R(-2,0)],cr:[0,0,0,0,0],cb:[0,0,0,0,0],
+   gr:{sh:[R(200,220),R(4,9)],mid:[0,0],hi:[R(40,55),R(6,12)],bal:0},hsl:[[0,0,0,0,0,0,0,0],[0,0,0,R(-20,-30),0,R(-15,-30),0,0],[0,R(4,10),0,0,0,R(8,14),0,0]],evAdd:R(.1,.3),grain:0,vig:0}}},
+ {n:'Oscuro dramático',f:function(){return {con:R(20,40),hi:R(-40,-20),sh:R(-15,5),wh:R(-10,0),bl:R(-25,-10),vib:R(5,15),sat:R(-10,0),cla:R(6,14),cv:[0,R(-8,-14),0,R(4,10),0],cr:[0,0,0,0,0],cb:[0,0,0,0,0],
+   gr:{sh:[R(205,225),R(8,16)],mid:[0,0],hi:[R(35,50),R(6,12)],bal:-10},hsl:[[0,0,0,0,0,0,0,0],[0,R(-6,0),0,R(-15,-25),0,0,0,0],[0,R(-6,0),0,0,0,R(-8,-14),0,0]],evAdd:R(-.15,-.35),grain:R(6,12),vig:R(-14,-28)}}},
+ {n:'Tonos tierra',f:function(){return {con:R(5,18),hi:R(-30,-10),sh:R(10,25),wh:R(-6,6),bl:R(-10,0),vib:R(-5,5),sat:R(-22,-12),cla:R(0,6),cv:[R(2,6),0,R(1,4),0,0],cr:[0,0,R(2,4),0,0],cb:[0,0,R(-3,-6),0,0],
+   gr:{sh:[R(25,40),R(6,12)],mid:[R(38,46),R(6,12)],hi:[R(40,50),R(6,12)],bal:0},hsl:[[0,0,R(-6,-12),R(15,25),0,0,0,0],[0,R(0,8),R(-10,-20),R(-35,-50),R(-20,-30),R(-25,-40),0,0],[0,0,0,0,0,R(-6,-12),0,0]],grain:R(4,10),vig:R(-4,-10)}}},
+ {n:'Cinematográfico suave',f:function(){return {con:R(10,22),hi:R(-25,-10),sh:R(10,25),wh:R(-6,6),bl:R(-10,0),vib:R(0,8),sat:R(-10,0),cla:R(2,8),cv:[R(4,10),0,0,0,R(-2,0)],cr:[0,0,0,0,0],cb:[0,0,0,0,0],
+   gr:{sh:[R(195,215),R(12,24)],mid:[0,0],hi:[R(30,45),R(12,24)],bal:0},hsl:[[0,R(-3,3),0,0,R(-8,-15),R(-10,-15),0,0],[0,0,0,R(-12,-24),0,R(-10,-20),0,0],[0,0,0,0,0,0,0,0]],grain:R(5,12),vig:R(-8,-15)}}},
+ {n:'Mate suave',f:function(){return {con:R(-10,0),hi:R(-20,-5),sh:R(20,35),wh:R(-15,-5),bl:R(15,30),vib:R(0,8),sat:R(-18,-8),cla:0,cv:[R(14,24),R(3,6),0,0,R(-6,-12)],cr:[0,0,0,0,0],cb:[0,0,0,0,0],
+   gr:{sh:[R(200,230),R(6,12)],mid:[R(30,40),R(2,6)],hi:[R(40,50),R(4,10)],bal:0},hsl:[[0,0,0,0,0,0,0,0],[0,0,0,R(-12,-24),0,R(-10,-20),0,0],[0,0,0,0,0,0,0,0]],grain:R(8,16),vig:0}}},
+ {n:'Natural limpio',f:function(){return {con:R(4,12),hi:R(-20,-8),sh:R(8,18),wh:R(4,12),bl:R(-6,-2),vib:R(6,14),sat:R(0,5),cla:R(4,10),cv:[0,0,0,0,0],cr:[0,0,0,0,0],cb:[0,0,0,0,0],
+   gr:{sh:[0,0],mid:[0,0],hi:[0,0],bal:0},hsl:[[0,0,0,0,0,0,0,0],[0,R(0,4),0,R(-6,-12),0,0,0,0],[0,R(2,6),0,0,0,0,0,0]],grain:0,vig:0}}},
+ {n:'Vivo editorial',f:function(){return {con:R(14,26),hi:R(-28,-12),sh:R(8,20),wh:R(6,16),bl:R(-12,-4),vib:R(15,28),sat:R(2,10),cla:R(8,16),cv:[0,R(-3,-6),0,R(3,6),0],cr:[0,0,0,0,0],cb:[0,0,0,0,0],
+   gr:{sh:[0,0],mid:[0,0],hi:[0,0],bal:0},hsl:[[0,0,0,0,0,0,0,0],[0,R(0,6),0,R(-6,0),0,0,0,0],[0,0,0,0,0,0,0,0]],grain:0,vig:R(0,-8)}}},
+ {n:'Dorado atardecer',f:function(){return {con:R(6,16),hi:R(-25,-10),sh:R(8,20),wh:R(-6,6),bl:R(-8,0),vib:R(4,12),sat:R(-6,2),cla:R(0,6),cv:[R(2,6),0,0,0,0],cr:[0,0,R(5,9),0,0],cb:[0,0,R(-6,-12),0,0],
+   gr:{sh:[R(20,35),R(4,10)],mid:[R(35,42),R(8,14)],hi:[R(38,48),R(20,32)],bal:10},hsl:[[0,0,R(-5,-10),0,0,0,0,0],[0,R(0,6),R(10,20),0,0,R(-30,-40),0,0],[0,R(8,14),0,0,0,0,0,0]],evAdd:R(0,.15),grain:R(4,10),vig:R(-6,-12)}}},
+ {n:'Fresco pastel',f:function(){return {con:R(-8,0),hi:R(-30,-15),sh:R(20,35),wh:R(4,14),bl:R(0,12),vib:R(6,14),sat:R(-12,-4),cla:0,cv:[R(6,12),R(2,4),0,0,0],cr:[0,0,0,0,0],cb:[0,0,R(3,6),0,0],
+   gr:{sh:[R(190,210),R(6,14)],mid:[0,0],hi:[R(330,350),R(8,16)],bal:0},hsl:[[0,0,0,R(8,12),R(-4,4),0,0,0],[0,0,0,R(-15,-25),0,0,0,0],[0,R(2,8),0,0,0,R(6,12),0,0]],evAdd:R(.1,.25),grain:0,vig:0}}},
+ {n:'Retrato suave',f:function(){return {con:R(-4,6),hi:R(-25,-10),sh:R(10,22),wh:R(0,8),bl:R(-4,0),vib:R(0,8),sat:R(-8,-2),cla:R(-12,-4),cv:[R(2,6),0,0,0,0],cr:[0,0,R(1,3),0,0],cb:[0,0,0,0,0],
+   gr:{sh:[0,0],mid:[R(25,35),R(3,6)],hi:[R(38,45),R(6,12)],bal:0},hsl:[[0,0,0,0,0,0,0,0],[R(-6,-10),R(-4,2),0,R(-25,-35),R(-20,-30),0,0,0],[0,R(4,10),0,0,0,0,0,0]],grain:0,vig:R(0,-6)}}},
+ {n:'Alto contraste',f:function(){return {con:R(25,40),hi:R(-35,-20),sh:R(15,30),wh:R(10,20),bl:R(-25,-12),vib:R(4,12),sat:R(-4,4),cla:R(12,20),cv:[0,R(-5,-10),0,R(5,10),0],cr:[0,0,0,0,0],cb:[0,0,0,0,0],
+   gr:{sh:[0,0],mid:[0,0],hi:[0,0],bal:0},hsl:[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]],grain:R(0,8),vig:R(-6,-14)}}}
+];
+function armar(look,sem,base,esc){ // esc: intensidad 0.65..1
+  SEED=rng(sem);var p=look.f(),e=esc==null?R(.9,1.3):esc;
+  ['con','hi','sh','wh','bl','vib','sat','cla'].forEach(function(k){p[k]=(p[k]||0)*e});
+  p.cv=p.cv.map(function(x){return x*e});p.cr=p.cr.map(function(x){return x*e});p.cb=p.cb.map(function(x){return x*e});
+  p.gr.sh[1]*=e;p.gr.mid[1]*=e;p.gr.hi[1]*=e;
+  p.hsl=[0,1,2].map(function(i){return (p.hsl[i]||[0,0,0,0,0,0,0,0]).map(function(x){return x*e})});
+  p.cv[2]=0;p.cv[0]=Math.max(0,p.cv[0]);
+  p.ev=(base.ev||0)+((p.evAdd||0)*e);p.hiAdd=base.hiAdd;p.shAdd=base.shAdd;p.vm=R(40,60);p.look=look.n;p.sem=sem;p.esc=e;
+  p.tx=0;p.vig=p.vig||0;p.grain=p.grain||0;
+  return p;
+}
+function variar(p,sem,fuerza){ // alrededor de un estilo elegido
+  SEED=rng(sem);var q=JSON.parse(JSON.stringify(p)),f=fuerza||.18;
+  function j(x,a){return x+(SEED()*2-1)*a*f}
+  ['con','hi','sh','wh','bl','vib','sat','cla'].forEach(function(k){q[k]=j(q[k],60)});
+  q.cv=q.cv.map(function(x,i){return i===2?0:j(x,16)});q.cr=q.cr.map(function(x){return j(x,8)});q.cb=q.cb.map(function(x){return j(x,8)});
+  ['sh','mid','hi'].forEach(function(z){q.gr[z][0]=(q.gr[z][0]+(SEED()*2-1)*20*f*3+360)%360;q.gr[z][1]=cl(j(q.gr[z][1],30),0,60)});
+  q.hsl=q.hsl.map(function(a){return a.map(function(x){return j(x,40)})});
+  q.vig=Math.min(0,j(q.vig,30));q.grain=Math.max(0,j(q.grain,20));q.ev=p.ev;q.sem=sem;return q;
+}
+
+/* ---------- Puntuación: que no rompa la foto ---------- */
+function medir(img0,img1){
+  var a=img1.data,o=img0.data,n=img1.width*img1.height,i,sL=0,sL2=0,ch=0,cl_=0,ss=0,skN=0,skH0=0,skH1=0,skS0=0,skS1=0,sr=0,sb=0;
+  for(i=0;i<a.length;i+=4){var r=a[i],g=a[i+1],b=a[i+2],L=(.2126*r+.7152*g+.0722*b)/255;sL+=L;sL2+=L*L;if(L>.985)ch++;if(L<.012)cl_++;
+    var mx=Math.max(r,g,b),mn=Math.min(r,g,b);ss+=mx?(mx-mn)/mx:0;sr+=r;sb+=b;
+    var Cb=128-.168736*o[i]-.331264*o[i+1]+.5*o[i+2],Cr=128+.5*o[i]-.418688*o[i+1]-.081312*o[i+2];
+    if(Cb>77&&Cb<127&&Cr>133&&Cr<173){skN++;var m1=Math.max(a[i],a[i+1],a[i+2]),n1=Math.min(a[i],a[i+1],a[i+2]),m0=Math.max(o[i],o[i+1],o[i+2]),n0=Math.min(o[i],o[i+1],o[i+2]);
+      skS1+=m1?(m1-n1)/m1:0;skS0+=m0?(m0-n0)/m0:0;skH1+=(a[i]-a[i+2])/255;skH0+=(o[i]-o[i+2])/255}}
+  var mean=sL/n,sd=Math.sqrt(Math.max(0,sL2/n-mean*mean)),f={mean:mean,sd:sd,chi:ch/n,clo:cl_/n,sat:ss/n,rb:(sr-sb)/(n*255),
+    skin:skN/n,skinSat:skN?skS1/skN:0,skinSat0:skN?skS0/skN:0,skinRB:skN?skH1/skN:0,skinRB0:skN?skH0/skN:0};return f}
+function valido(f,AN){
+  if(f.mean<.30||f.mean>.68)return false;if(f.chi>.025)return false;if(f.clo>.035&&f.clo>AN.clipLo+.02)return false;
+  if(f.sat>.75||f.sat>AN.sat*1.6+.08)return false;
+  if(f.skin>.015){ if(f.skinSat>f.skinSat0*1.4+.03)return false; if(Math.abs(f.skinRB-f.skinRB0)>.11)return false; }
+  return true;
+}
+function distancia(a,b){return Math.abs(a.mean-b.mean)*3+Math.abs(a.sd-b.sd)*4+Math.abs(a.sat-b.sat)*3+Math.abs(a.rb-b.rb)*4}
+function elegir(c,k){ // los más distintos entre sí
+  if(c.length<=k)return c.slice();var s=[c[0]],i;
+  while(s.length<k){var best=null,bd=-1;c.forEach(function(x){if(s.indexOf(x)>=0)return;var d=1e9;s.forEach(function(y){d=Math.min(d,distancia(x.f,y.f))});if(d>bd){bd=d;best=x}});s.push(best)}
+  return s}
+function tick(){return new Promise(function(r){setTimeout(r,0)})}
+
+/* ---------- Pantalla ---------- */
+function pintarGrid(){
+  var g=$('#grid');g.innerHTML='';
+  PICK.forEach(function(c){
+    var b=document.createElement('button');b.className='v';b.type='button';var cv=document.createElement('canvas');
+    var im=render(SRC.disp,c.P,INC);cv.width=im.width;cv.height=im.height;cv.getContext('2d').putImageData(im,0,0);
+    var sp=document.createElement('span');sp.textContent=c.P.look;b.appendChild(cv);b.appendChild(sp);
+    if(SEL&&SEL.P===c.P)b.classList.add('on');
+    b.onclick=function(){g.querySelectorAll('.v').forEach(function(x){x.classList.remove('on')});b.classList.add('on');elegirEstilo(c.P)};g.appendChild(b)});
+}
+async function generar(modo){
+  var tk=++TOKEN,cands=[],sem0=(Math.random()*1e9)|0,total=modo==='mas'?36:70,i;
+  $('#estado').textContent='Probando estilos en tu foto…';$('#nuevas').disabled=$('#mas').disabled=true;
+  for(i=0;i<total;i++){
+    if(tk!==TOKEN)return;
+    var P;
+    if(modo==='mas'&&SEL){P=variar(SEL.P,sem0+i,.1+(i%4)*.06)}
+    else{P=armar(LOOKS[i%LOOKS.length],sem0+i*7919,AN,null)}
+    var im=render(SRC.small,P,INC),f=medir(SRC.small,im);
+    if(valido(f,AN))cands.push({P:P,f:f});
+    if(i%3===0){$('#prog i').style.width=Math.round(i/total*100)+'%';await tick()}
+  }
+  $('#prog i').style.width='100%';
+  PICK=elegir(cands,12);pintarGrid();var pick=PICK;
+
+  $('#estado').textContent=pick.length?pick.length+' estilos listos. Toca el que te guste.':'Ningún estilo pasó los controles de calidad con esta foto. Prueba «Otras 12 distintas».';
+  $('#nuevas').disabled=false;$('#mas').disabled=!SEL;
+  setTimeout(function(){$('#prog i').style.width='0'},400);
+}
+function fmt(n,d){n=+n;return (n>0?'+':'')+n.toFixed(d||0)}
+function elegirEstilo(P){
+  SEL={P:P};$('#sel').hidden=false;$('#mas').disabled=false;$('#selN').textContent=P.look;if(!$('#nom').value||$('#nom').dataset.auto==='1'){$('#nom').value='AGE · '+P.look;$('#nom').dataset.auto='1'}
+  var big=$('#big'),im=render(SRC.big,P,INC);big.width=im.width;big.height=im.height;big.getContext('2d').putImageData(im,0,0);SEL.img=im;
+  var rows=[['Contraste',fmt(P.con)],['Luces',fmt(P.hi)],['Sombras',fmt(P.sh)],['Blancos',fmt(P.wh)],['Negros',fmt(P.bl)],['Claridad',fmt(P.cla)],['Vibrance',fmt(P.vib)],['Saturación',fmt(P.sat)],['Grano',Math.round(P.grain)],['Viñeta',fmt(P.vig)]];
+  $('#par').innerHTML=rows.map(function(r){return '<div><span>'+r[0]+'</span><b>'+r[1]+'</b></div>'}).join('');
+  $('#sel').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+$('#nom').addEventListener('input',function(){this.dataset.auto='0'});
+$('#inc').addEventListener('change',function(){INC=this.checked;if(!PICK.length)return;pintarGrid();if(SEL)elegirEstilo(SEL.P)});
+(function(){var big=$('#big'),b=$('#cmp');
+  function ver(o){if(!SEL)return;var im=o?render(SRC.big,{con:0,hi:0,sh:0,wh:0,bl:0,vib:0,sat:0,cla:0,cv:[0,0,0,0,0],cr:[0,0,0,0,0],cb:[0,0,0,0,0],gr:{sh:[0,0],mid:[0,0],hi:[0,0],bal:0},hsl:[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]],vig:0,vm:50,ev:0,hiAdd:0,shAdd:0},false):SEL.img;big.getContext('2d').putImageData(im,0,0)}
+  ['mousedown','touchstart'].forEach(function(e){b.addEventListener(e,function(ev){ev.preventDefault();ver(true)})});
+  ['mouseup','mouseleave','touchend'].forEach(function(e){b.addEventListener(e,function(){ver(false)})})})();
+
+/* ---------- Archivo .xmp para Lightroom ---------- */
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function curva(d,extra){var X=[0,64,128,192,255],pts=d.map(function(v,i){return [X[i],Math.round(cl(X[i]+v,0,255))]});return pts.map(function(p){return '     <rdf:li>'+p[0]+', '+p[1]+'</rdf:li>'}).join('\n')}
+function xmp(P,nombre,incluirFoto){
+  var I=function(v){return fmt(Math.round(v))},H=['Red','Orange','Yellow','Green','Aqua','Blue','Purple','Magenta'],a=[];
+  function at(k,v){a.push('   crs:'+k+'="'+v+'"')}
+  var uuid=(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){var r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16)})).toUpperCase();
+  var ev=incluirFoto?P.ev:0,hi=P.hi+(incluirFoto?P.hiAdd:0),sh=P.sh+(incluirFoto?P.shAdd:0);
+  at('PresetType','Normal');at('Cluster','');at('UUID',uuid);at('SupportsAmount','True');at('SupportsColor','True');at('SupportsMonochrome','False');at('SupportsHighDynamicRange','True');at('SupportsNormalDynamicRange','True');at('SupportsSceneReferred','True');at('SupportsOutputReferred','True');
+  at('CameraModelRestriction','');at('Copyright','');at('ContactInfo','');at('Version','15.0');at('ProcessVersion','11.0');
+  if(incluirFoto)at('Exposure2012',(ev>=0?'+':'')+ev.toFixed(2));
+  at('Contrast2012',I(P.con));at('Highlights2012',I(hi));at('Shadows2012',I(sh));at('Whites2012',I(P.wh));at('Blacks2012',I(P.bl));
+  at('Texture',I(P.tx||0));at('Clarity2012',I(P.cla));at('Vibrance',I(P.vib));at('Saturation',I(P.sat));
+  H.forEach(function(n,i){at('HueAdjustment'+n,I(P.hsl[0][i]))});H.forEach(function(n,i){at('SaturationAdjustment'+n,I(P.hsl[1][i]))});H.forEach(function(n,i){at('LuminanceAdjustment'+n,I(P.hsl[2][i]))});
+  at('SplitToningShadowHue',Math.round(P.gr.sh[0]));at('SplitToningShadowSaturation',Math.round(P.gr.sh[1]));at('SplitToningHighlightHue',Math.round(P.gr.hi[0]));at('SplitToningHighlightSaturation',Math.round(P.gr.hi[1]));at('SplitToningBalance',I(P.gr.bal||0));
+  at('ColorGradeMidtoneHue',Math.round(P.gr.mid[0]));at('ColorGradeMidtoneSat',Math.round(P.gr.mid[1]));at('ColorGradeBlending','50');
+  if(P.grain>1){at('GrainAmount',Math.round(P.grain));at('GrainSize','25');at('GrainFrequency','50')}
+  if(P.vig<-1){at('PostCropVignetteAmount',I(P.vig));at('PostCropVignetteMidpoint',Math.round(P.vm));at('PostCropVignetteFeather','60');at('PostCropVignetteRoundness','0');at('PostCropVignetteStyle','1');at('PostCropVignetteHighlightContrast','0')}
+  at('ToneCurveName2012','Custom');at('ConvertToGrayscale','False');at('HasSettings','True');
+  var nm=esc(nombre||P.look);
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000, 0000/00/00-00:00:00">\n <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\n  <rdf:Description rdf:about=""\n   xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"\n'+a.join('\n')+'>\n'+
+   '   <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">'+nm+'</rdf:li></rdf:Alt></crs:Name>\n   <crs:ShortName><rdf:Alt><rdf:li xml:lang="x-default"/></rdf:Alt></crs:ShortName>\n   <crs:SortName><rdf:Alt><rdf:li xml:lang="x-default"/></rdf:Alt></crs:SortName>\n   <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Alexander Ge Erre</rdf:li></rdf:Alt></crs:Group>\n   <crs:Description><rdf:Alt><rdf:li xml:lang="x-default"/></rdf:Alt></crs:Description>\n'+
+   '   <crs:ToneCurvePV2012><rdf:Seq>\n'+curva(P.cv)+'\n   </rdf:Seq></crs:ToneCurvePV2012>\n'+
+   '   <crs:ToneCurvePV2012Red><rdf:Seq>\n'+curva(P.cr)+'\n   </rdf:Seq></crs:ToneCurvePV2012Red>\n'+
+   '   <crs:ToneCurvePV2012Blue><rdf:Seq>\n'+curva(P.cb)+'\n   </rdf:Seq></crs:ToneCurvePV2012Blue>\n'+
+   '  </rdf:Description>\n </rdf:RDF>\n</x:xmpmeta>\n';
+}
+$('#bajar').onclick=function(){if(!SEL)return;var nombre=$('#nom').value.trim()||SEL.P.look,t=xmp(SEL.P,nombre,$('#inc').checked),a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([t],{type:'application/xml'}));a.download=nombre.replace(/[\\/:*?"<>|]+/g,'-')+'.xmp';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000)};
+window.__xmp=xmp;window.__LOOKS=LOOKS;window.__armar=armar;
+
+/* ---------- Entrada ---------- */
+async function cargar(f){
+  if(!f)return;$('#msg').textContent='Leyendo la foto…';
+  try{
+    var r=await abrirArchivo(f);var bm=r.bm;
+    SRC={small:redim(bm,WS),disp:redim(bm,DS),big:redim(bm,Math.min(900,bm.width))};AN=analizar(SRC.small);
+    var cv=$('#orig');cv.width=SRC.disp.width;cv.height=SRC.disp.height;cv.getContext('2d').putImageData(SRC.disp,0,0);
+    $('#info').textContent=r.nota+' '+(AN.skin>.015?'Se detectó piel: se protege su color.':'');
+    $('#work').hidden=false;$('#msg').textContent='';SEL=null;$('#sel').hidden=true;await generar('nuevas');
+  }catch(e){$('#msg').textContent='No pude leer esa foto: '+(e&&e.message?e.message:e)}
+}
+$('#file').onchange=function(){cargar(this.files[0])};
+var dz=$('#drop');dz.onclick=function(){$('#file').click()};
+['dragover','dragenter'].forEach(function(e){dz.addEventListener(e,function(ev){ev.preventDefault();dz.classList.add('on')})});
+['dragleave','drop'].forEach(function(e){dz.addEventListener(e,function(ev){ev.preventDefault();dz.classList.remove('on')})});
+dz.addEventListener('drop',function(ev){cargar(ev.dataTransfer.files[0])});
+$('#nuevas').onclick=function(){generar('nuevas')};$('#mas').onclick=function(){generar('mas')};
+window.__cargar=cargar;
+})();
+</script></body></html>

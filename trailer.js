@@ -303,7 +303,7 @@ function planear1(o){
     tAct2 = segs.length > 2 ? segs[2].start : t; tAct3 = t; nuevo('rapido', 0, Math.max(2.5, Tr - t), .85, false, { z0: 1, z1: 1.1, fx: .5, fy: .5, titulo: true }); n2++;
   } else if (o.cine) {
     var frs = (o.frases || []).filter(function(x){ return x && String(x).trim(); }).map(function(x){ return String(x).trim(); });
-    if (!frs.length) frs = ['ALGO GRANDE', 'VIENE EN CAMINO', '¿ESTÁS LISTO?', 'UN DÍA INOLVIDABLE'];
+    if (!frs.length && o.tarjetasAuto !== false) frs = ['ALGO GRANDE', 'VIENE EN CAMINO', '¿ESTÁS LISTO?', 'UN DÍA INOLVIDABLE'];
     var nCd = T < 25 ? Math.min(2, frs.length) : T < 40 ? Math.min(3, frs.length) : Math.min(4, frs.length), Tc = T - C;
     var dCd = Math.max(1.1, Math.min(1.8, beat * 2)); dCd = Math.round(dCd / qd) * qd || dCd; if (dCd < 1) dCd = beat * 2;
     var dFin = Math.max(4, Math.min(6, Tc * .2)); dFin = Math.max(2 * beat, Math.round(dFin / beat) * beat);
@@ -606,12 +606,12 @@ async function crearEscena(o){
     var z = s.z0 + (s.z1 - s.z0) * p, dx = 0, dy = 0;
     if (s.crash && u >= 0) { z *= 1 + .32 * Math.exp(-u / .09); if (u < .14) { dx = Math.sin(u * 140) * W * .012 * (1 - u / .14); dy = Math.cos(u * 120) * H * .008 * (1 - u / .14); } }
     if (s.pulse && u >= 0) z *= 1 + .022 * Math.exp(-(u % P.beat) / .11);
-    var ef = '';
+    var ef = '', EXF = ''; if (o.luzPareja !== false && s.ci >= 0 && o.clips[s.ci] && o.clips[s.ci].Lm != null) EXF = ' brightness(' + clamp(1 + (.47 - o.clips[s.ci].Lm) * .9, .86, 1.24).toFixed(3) + ')';
     if (s.efecto === 'color' && u >= 0) { var gk = 1 - smooth(0, .8, u); if (gk > .01) ef = ' grayscale(' + gk.toFixed(2) + ') contrast(1.12)'; }
     if (s.efecto === 'punch' && u >= 0 && u < .42) { var bk = 1 - easeOut(u / .42); ef += ' blur(' + (bk * W * .02).toFixed(1) + 'px)'; z *= 1 + .12 * bk; }
     var FX = W * s.fx, FY = H * s.fy;
     var xf = function(c2){ c2.translate(FX + dx, FY + dy); c2.scale(z, z); c2.translate(-FX, -FY); };
-    var dibujar = function(c2){ c2.save(); xf(c2); if (fr) { c2.filter = (color ? FILTRO : '') + ef || 'none'; c2.drawImage(fr, 0, 0); c2.filter = 'none'; if (marcoF[k] > .02 && marcoB[k]) { c2.globalAlpha = marcoF[k]; c2.filter = (color ? FILTRO : '') + ef || 'none'; c2.drawImage(marcoB[k], 0, 0); c2.filter = 'none'; c2.globalAlpha = 1; } } c2.restore(); };
+    var dibujar = function(c2){ c2.save(); xf(c2); if (fr) { c2.filter = (color ? FILTRO : '') + EXF + ef || 'none'; c2.drawImage(fr, 0, 0); c2.filter = 'none'; if (marcoF[k] > .02 && marcoB[k]) { c2.globalAlpha = marcoF[k]; c2.filter = (color ? FILTRO : '') + EXF + ef || 'none'; c2.drawImage(marcoB[k], 0, 0); c2.filter = 'none'; c2.globalAlpha = 1; } } c2.restore(); };
     // Capa 1: video de fondo (con color vibrante y tinte cálido en las altas luces)
     dibujar(cx);
     if (color) { cx.save(); cx.globalCompositeOperation = 'soft-light'; cx.fillStyle = TINTE; cx.fillRect(0, 0, W, H); cx.restore(); }
@@ -730,6 +730,26 @@ function detectarDrop(buf, minT){
 
 /* ---------- Sonido: SOLO música + efectos creados aquí (nunca el audio de los clips). Sin canción: solo efectos. ---------- */
 function cargarInstrumentos(b){ return root.Musica ? root.Musica.cargarInstrumentos(b) : Promise.resolve(null); }
+  // Sonoridad integrada (LUFS, ITU-R BS.1770) del tramo de música usado: filtro K + compuertas de -70 y -10 LU
+  function lufs(buf, ini, dur) {
+    var sr = buf.sampleRate, s0 = Math.floor(ini * sr), s1 = Math.min(buf.length, Math.floor((ini + dur) * sr)), nch = Math.min(2, buf.numberOfChannels), blk = Math.floor(.4 * sr), hop = Math.floor(.1 * sr), pw = [], c, i;
+    var P = new Float32Array(Math.max(0, s1 - s0));
+    for (c = 0; c < nch; c++) {
+      var x = buf.getChannelData(c), z1a = 0, z2a = 0, z1b = 0, z2b = 0;
+      for (i = s0; i < s1; i++) {
+        var v = x[i], y = 1.53512485958697 * v + z1a; z1a = -2.69169618940638 * v - -1.69065929318241 * y + z2a; z2a = 1.19839281085285 * v - .73248077421585 * y;
+        var o2 = y + z1b; z1b = -2 * y - -1.99004745483398 * o2 + z2b; z2b = y - .99007225036621 * o2; P[i - s0] += o2 * o2;
+      }
+    }
+    for (i = 0; i + blk <= P.length; i += hop) { var m = 0, k; for (k = i; k < i + blk; k += 4) m += P[k]; pw.push(m / (blk / 4)); }
+    function L(m) { return -.691 + 10 * Math.log10(m); }
+    var a1 = pw.filter(function (m) { return L(m) > -70; }); if (!a1.length) return -Infinity;
+    var mm = a1.reduce(function (p, q) { return p + q; }, 0) / a1.length, g2 = a1.filter(function (m) { return L(m) > L(mm) - 10; });
+    return L((g2.length ? g2 : a1).reduce(function (p, q) { return p + q; }, 0) / (g2.length ? g2.length : a1.length));
+  }
+  // Limite de pico: nada pasa de -1 dBFS
+  function limitar(buf) { var pk = 0, c, i; for (c = 0; c < buf.numberOfChannels; c++) { var d = buf.getChannelData(c); for (i = 0; i < d.length; i++) { var a = d[i] < 0 ? -d[i] : d[i]; if (a > pk) pk = a; } } if (pk > .891) { var f = .891 / pk; for (c = 0; c < buf.numberOfChannels; c++) { var e = buf.getChannelData(c); for (i = 0; i < e.length; i++) e[i] *= f; } } return buf; }
+
 function componer(){ return root.Musica.componer.apply(null, arguments); }
 
 /* ---------- Perfiles de evento (Guatemala) ---------- */
@@ -764,7 +784,10 @@ async function mezclar(info, o){
   for (i = 0; i < pd.length; i++) { var wn = R() * 2 - 1; b0 = .99886 * b0 + wn * .0555179; b1 = .99332 * b1 + wn * .0750759; b2 = .969 * b2 + wn * .153852; b3 = .8665 * b3 + wn * .3104856; b4 = .55 * b4 + wn * .5329522; b5 = -.7616 * b5 - wn * .016898; pd[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + wn * .5362) * .11; b6 = wn * .115926; }
   /* música con su propia curva de energía */
   if (info && info.buf) {
-    var ini = clamp(o.ini, 0, Math.max(0, info.dur - 1)), src = ctx.createBufferSource(); src.buffer = info.buf; var gm = ctx.createGain(); src.connect(gm); gm.connect(out);
+    var ini = clamp(o.ini, 0, Math.max(0, info.dur - 1)), src = ctx.createBufferSource(); src.buffer = info.buf;
+    // volumen parejo: se mide la fuerza real del tramo usado y se lleva a un nivel de referencia (canciones muy bajas se suben, muy fuertes se bajan)
+    var lnorm = 1; if (o.volParejo !== false) { try { var LU = lufs(info.buf, ini, dur); if (isFinite(LU)) lnorm = clamp(Math.pow(10, (-18 - LU) / 20), .2, 4); } catch (e) { lnorm = 1; } }
+    mv = mv * lnorm; var gm = ctx.createGain(); src.connect(gm); gm.connect(out);
     var fo = Math.min(1.6, dur / 3), nv = .72, pts = [[0, .0001], [.3, mv * nv]];
     var td = P.tAct2, r1 = Math.min(1.5, td - .5);
     pts.push([td - r1, mv * nv], [td - .16, mv * .84], [td - .12, mv * .12], [td - .04, mv * .12], [td + .02, mv]);
@@ -780,7 +803,7 @@ async function mezclar(info, o){
     var RM = rng((o.semilla || 1) * 7 + 3), pk2 = ctx.createBuffer(1, SR * 2, SR), dd2 = pk2.getChannelData(0); for (i = 0; i < dd2.length; i++) dd2[i] = RM() * 2 - 1;
     componer(ctx, gmA, P, o.perfil, dur, mv, RM, pk2, INSTS);
   }
-  if (!o.efectos) return ctx.startRendering();
+  if (!o.efectos) return ctx.startRendering().then(limitar);
   function ruido(t0, d, tipo, f0, f1, qq, g0, gpico, gfin, rosa){
     if (t0 < 0) { d += t0; t0 = 0; } if (d <= .005) return;
     var s = ctx.createBufferSource(); s.buffer = rosa ? pk : nz; var f = ctx.createBiquadFilter(); f.type = tipo; f.Q.value = qq;
@@ -853,7 +876,7 @@ async function mezclar(info, o){
     if (s.fuegos != null) fuegos(s.start + s.fuegos);
   });
   if (o.cierre) { ruido(P.tCierre + .1, 1.2, 'highpass', 3500, 11000, .8, .4, .22, .8); tono(P.tCierre + .1, 1.4, 'sine', 1319, 1310, .06); }
-  return ctx.startRendering();
+  return ctx.startRendering().then(limitar);
 }
 
 root.Trailer = { FN_TR: FN_TR, cargarInstrumentos: cargarInstrumentos, PERFILES: PERFILES, crearEscena: crearEscena, planear: planear, mezclar: mezclar, detectarDrop: detectarDrop, TRANS: TRANS, abrirClip: null };
