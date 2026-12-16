@@ -4,7 +4,8 @@
 <title>Generador de presets · Alexander Ge Erre</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
-<style>
+<style>@view-transition{navigation:auto}@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+
 :root{--f:#F7F3EC;--c:#fff;--t:#2E2924;--s:#8C8276;--l:#E2D9CA;--a:#A67C52;--p:#EDE6DA}
 @media(prefers-color-scheme:dark){:root{--f:#1C1917;--c:#242120;--t:#EFE9E1;--s:#A0978B;--l:#34302B;--a:#C9A877;--p:#2B2724}}
 *{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font-family:Jost,system-ui,sans-serif;line-height:1.45}
@@ -55,7 +56,7 @@ details summary{cursor:pointer;color:var(--s)}
    <div><canvas id="big"></canvas><div class="row"><button class="b sec" id="cmp">Mantén pulsado para ver el original</button></div></div>
    <div>
     <div class="row"><input id="nom" type="text" placeholder="Nombre del preset" maxlength="40"></div>
-    <label class="s" style="display:flex;gap:.4rem;align-items:flex-start"><input type="checkbox" id="inc" style="margin-top:.25rem"> Incluir también los ajustes propios de esta foto (exposición, luces y sombras). No lo marques si el preset es para todo un lote.</label>
+    <label class="s" style="display:flex;gap:.4rem;align-items:flex-start"><input type="checkbox" id="inc" style="margin-top:.25rem"> Incluir también los ajustes propios de esta foto (exposición, luces y sombras). Lo que ves en pantalla es exactamente lo que lleva el archivo: si lo marcas o desmarcas, las imágenes se actualizan. Sin marcar = preset para todo un lote.</label>
     <div class="row"><button class="b" id="bajar">Descargar preset (.xmp)</button></div>
     <div class="par" id="par"></div>
    </div>
@@ -67,7 +68,7 @@ details summary{cursor:pointer;color:var(--s)}
   <li>Abre una de tus fotos, aplica el preset y ajusta el control <i>Cantidad</i> si hace falta.</li>
   <li>Para el resto: selecciona todas las fotos, aplica el preset y usa <i>Ajuste automático</i> o tu plugin para la exposición de cada una.</li></ol></div>
 </div>
-<p class="s" style="text-align:center;margin-top:2rem;font-size:.75rem;opacity:.6">Generador de presets V1.0.0.41</p>
+<p class="s" style="text-align:center;margin-top:2rem;font-size:.75rem;opacity:.6">Generador de presets V1.0.0.45</p>
 </div>
 <script>
 (function(){
@@ -75,7 +76,7 @@ details summary{cursor:pointer;color:var(--s)}
 var $=function(s){return document.querySelector(s)};
 var IDX=['Rojo','Naranja','Amarillo','Verde','Aqua','Azul','Púrpura','Magenta'], HC=[0,30,60,120,180,240,270,320];
 var WS=300, DS=520;           // ancho de análisis y de vistas
-var SRC=null, AN=null, SEL=null, TOKEN=0, ORIENT=1;
+var SRC=null, AN=null, SEL=null, TOKEN=0, ORIENT=1, INC=false, PICK=[];
 var SEED=1; function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function cl(x,a,b){return x<a?a:x>b?b:x}
 function sm(a,b,x){x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
@@ -166,7 +167,7 @@ function render(img,P,withEV){
   var con=P.con/100,hi=(P.hi+(withEV?P.hiAdd:0))/100,sh=(P.sh+(withEV?P.shAdd:0))/100,wh=P.wh/100,bl=P.bl/100,vib=P.vib/100,sat=P.sat/100;
   var g=P.gr,tint=function(t){var c=hsl2rgb(t[0],1,.5),lu=.2126*c[0]+.7152*c[1]+.0722*c[2];return [c[0]-lu,c[1]-lu,c[2]-lu,t[1]/100*.35]};
   var tS=tint(g.sh),tM=tint(g.mid),tH=tint(g.hi),bal=(g.bal||0)/100;
-  var hueSh=[],satM=[],lumS=[];for(i=0;i<8;i++){hueSh[i]=P.hsl[0][i]*.3;satM[i]=P.hsl[1][i]/100;lumS[i]=P.hsl[2][i]/100*.25}
+  var hueSh=[],satM=[],lumS=[];for(i=0;i<8;i++){hueSh[i]=P.hsl[0][i]*.3; /* calibración aproximada: ±100 en Lightroom ≈ ±30° (pendiente de verificar con Lightroom real) */satM[i]=P.hsl[1][i]/100;lumS[i]=P.hsl[2][i]/100*.25}
   var hasHSL=P.hsl.some(function(a){return a.some(function(x){return x})});
   for(i=0;i<N;i++){
     var k=i*4,r=S2L[src[k]]*ev,gg=S2L[src[k+1]]*ev,b=S2L[src[k+2]]*ev;
@@ -281,6 +282,15 @@ function elegir(c,k){ // los más distintos entre sí
 function tick(){return new Promise(function(r){setTimeout(r,0)})}
 
 /* ---------- Pantalla ---------- */
+function pintarGrid(){
+  var g=$('#grid');g.innerHTML='';
+  PICK.forEach(function(c){
+    var b=document.createElement('button');b.className='v';b.type='button';var cv=document.createElement('canvas');
+    var im=render(SRC.disp,c.P,INC);cv.width=im.width;cv.height=im.height;cv.getContext('2d').putImageData(im,0,0);
+    var sp=document.createElement('span');sp.textContent=c.P.look;b.appendChild(cv);b.appendChild(sp);
+    if(SEL&&SEL.P===c.P)b.classList.add('on');
+    b.onclick=function(){g.querySelectorAll('.v').forEach(function(x){x.classList.remove('on')});b.classList.add('on');elegirEstilo(c.P)};g.appendChild(b)});
+}
 async function generar(modo){
   var tk=++TOKEN,cands=[],sem0=(Math.random()*1e9)|0,total=modo==='mas'?36:70,i;
   $('#estado').textContent='Probando estilos en tu foto…';$('#nuevas').disabled=$('#mas').disabled=true;
@@ -289,17 +299,13 @@ async function generar(modo){
     var P;
     if(modo==='mas'&&SEL){P=variar(SEL.P,sem0+i,.1+(i%4)*.06)}
     else{P=armar(LOOKS[i%LOOKS.length],sem0+i*7919,AN,null)}
-    var im=render(SRC.small,P,true),f=medir(SRC.small,im);
+    var im=render(SRC.small,P,INC),f=medir(SRC.small,im);
     if(valido(f,AN))cands.push({P:P,f:f});
     if(i%3===0){$('#prog i').style.width=Math.round(i/total*100)+'%';await tick()}
   }
   $('#prog i').style.width='100%';
-  var pick=elegir(cands,12),g=$('#grid');g.innerHTML='';
-  pick.forEach(function(c,ix){
-    var b=document.createElement('button');b.className='v';b.type='button';var cv=document.createElement('canvas');
-    var im=render(SRC.disp,c.P,true);cv.width=im.width;cv.height=im.height;cv.getContext('2d').putImageData(im,0,0);
-    var sp=document.createElement('span');sp.textContent=c.P.look;b.appendChild(cv);b.appendChild(sp);
-    b.onclick=function(){g.querySelectorAll('.v').forEach(function(x){x.classList.remove('on')});b.classList.add('on');elegirEstilo(c.P)};g.appendChild(b)});
+  PICK=elegir(cands,12);pintarGrid();var pick=PICK;
+
   $('#estado').textContent=pick.length?pick.length+' estilos listos. Toca el que te guste.':'Ningún estilo pasó los controles de calidad con esta foto. Prueba «Otras 12 distintas».';
   $('#nuevas').disabled=false;$('#mas').disabled=!SEL;
   setTimeout(function(){$('#prog i').style.width='0'},400);
@@ -307,19 +313,20 @@ async function generar(modo){
 function fmt(n,d){n=+n;return (n>0?'+':'')+n.toFixed(d||0)}
 function elegirEstilo(P){
   SEL={P:P};$('#sel').hidden=false;$('#mas').disabled=false;$('#selN').textContent=P.look;if(!$('#nom').value||$('#nom').dataset.auto==='1'){$('#nom').value='AGE · '+P.look;$('#nom').dataset.auto='1'}
-  var big=$('#big'),im=render(SRC.big,P,true);big.width=im.width;big.height=im.height;big.getContext('2d').putImageData(im,0,0);SEL.img=im;
+  var big=$('#big'),im=render(SRC.big,P,INC);big.width=im.width;big.height=im.height;big.getContext('2d').putImageData(im,0,0);SEL.img=im;
   var rows=[['Contraste',fmt(P.con)],['Luces',fmt(P.hi)],['Sombras',fmt(P.sh)],['Blancos',fmt(P.wh)],['Negros',fmt(P.bl)],['Claridad',fmt(P.cla)],['Vibrance',fmt(P.vib)],['Saturación',fmt(P.sat)],['Grano',Math.round(P.grain)],['Viñeta',fmt(P.vig)]];
   $('#par').innerHTML=rows.map(function(r){return '<div><span>'+r[0]+'</span><b>'+r[1]+'</b></div>'}).join('');
   $('#sel').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 $('#nom').addEventListener('input',function(){this.dataset.auto='0'});
+$('#inc').addEventListener('change',function(){INC=this.checked;if(!PICK.length)return;pintarGrid();if(SEL)elegirEstilo(SEL.P)});
 (function(){var big=$('#big'),b=$('#cmp');
   function ver(o){if(!SEL)return;var im=o?render(SRC.big,{con:0,hi:0,sh:0,wh:0,bl:0,vib:0,sat:0,cla:0,cv:[0,0,0,0,0],cr:[0,0,0,0,0],cb:[0,0,0,0,0],gr:{sh:[0,0],mid:[0,0],hi:[0,0],bal:0},hsl:[[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0]],vig:0,vm:50,ev:0,hiAdd:0,shAdd:0},false):SEL.img;big.getContext('2d').putImageData(im,0,0)}
   ['mousedown','touchstart'].forEach(function(e){b.addEventListener(e,function(ev){ev.preventDefault();ver(true)})});
   ['mouseup','mouseleave','touchend'].forEach(function(e){b.addEventListener(e,function(){ver(false)})})})();
 
 /* ---------- Archivo .xmp para Lightroom ---------- */
-function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function esc(s){return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}
 function curva(d,extra){var X=[0,64,128,192,255],pts=d.map(function(v,i){return [X[i],Math.round(cl(X[i]+v,0,255))]});return pts.map(function(p){return '     <rdf:li>'+p[0]+', '+p[1]+'</rdf:li>'}).join('\n')}
 function xmp(P,nombre,incluirFoto){
   var I=function(v){return fmt(Math.round(v))},H=['Red','Orange','Yellow','Green','Aqua','Blue','Purple','Magenta'],a=[];

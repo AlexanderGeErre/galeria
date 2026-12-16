@@ -11,7 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Jost:wght@300;400;500&family=Playfair+Display:wght@500&family=DM+Serif+Display&family=Great+Vibes&family=Montserrat:wght@400;500&family=Bebas+Neue&display=swap" rel="stylesheet">
-<style>
+<style>@view-transition{navigation:auto}@media(prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+
 :root{--f:#FAFAF8;--c:#F0EFED;--t:#2B2623;--s:#8A837C;--l:#E6E3DF;--a:#B8946A;--o:#FFFFFF;--err:#A32D2D;color-scheme:light}
 :root[data-m=dark]{--f:#1A1A1A;--c:#252525;--t:#EDEBE8;--s:#9A948D;--l:#333333;--a:#C9A877;--o:#1A1A1A;--err:#E58C8C;color-scheme:dark}
 html[data-pal=arena]{--f:#FAFAF8;--c:#F0EFED;--t:#2B2623;--s:#8A837C;--l:#E6E3DF;--a:#B8946A;--o:#FFFFFF;--err:#A32D2D;color-scheme:light}html[data-pal=arena][data-m=dark]{--f:#1A1A1A;--c:#252525;--t:#EDEBE8;--s:#9A948D;--l:#333333;--a:#C9A877;--o:#1A1A1A;--err:#E58C8C;color-scheme:dark}
@@ -32,6 +33,8 @@ html[data-letra=cine] h1,html[data-letra=cine] h2,html[data-letra=cine] header .
 .rej.cuadrado{columns:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.rej.cuadrado .f{margin:0;aspect-ratio:1!important}.rej.cuadrado .et{grid-column:1/-1}
 .rej.compacto{columns:170px;column-gap:3px}.rej.compacto .f{margin:0 0 3px;border-radius:0}.rej.compacto .et{column-span:all}
 .rej.cine{columns:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px}.rej.cine .f{margin:0;aspect-ratio:16/10!important}.rej.cine .et{grid-column:1/-1}
+.rej.mosaico{columns:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;grid-auto-flow:dense}.rej.mosaico .f{margin:0;aspect-ratio:4/5!important}.rej.mosaico .f:nth-child(7n+2){grid-column:span 2;aspect-ratio:16/10!important}.rej.mosaico .et{grid-column:1/-1}
+.rej.revista{columns:2;column-gap:2.4rem}.rej.revista .f{margin:0 0 2.4rem;border-radius:2px}.rej.revista .f:nth-child(even){margin-top:1.2rem}.rej.revista .et{column-span:all}@media(min-width:1000px){.rej.revista{columns:3}}@media(max-width:520px){.rej.revista{columns:2;column-gap:1rem}.rej.revista .f{margin-bottom:1rem}}
 html[data-portada=izquierda] #portada{place-items:end start;text-align:left}html[data-portada=izquierda] .pv{padding:0 2rem 12vh;max-width:46rem}html[data-portada=izquierda] .pv h1{font-size:clamp(2.4rem,7vw,5rem);line-height:1.02}
 html[data-portada=marco] #portada{background:var(--f);color:#fff}html[data-portada=marco] #portada>img{inset:4.5vh 4vw 4.5vh;width:92vw;height:91vh;border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.22)}html[data-portada=marco] #portada>img#pbg{display:none!important}html[data-portada=marco] #portada:after{inset:4.5vh 4vw;border-radius:18px}
 .f.rv{opacity:0;transform:translateY(18px) scale(.985)}.f.rv.in{opacity:1;transform:none;transition:opacity .75s ease var(--rd,0s),transform .75s cubic-bezier(.2,.7,.2,1) var(--rd,0s)}
@@ -206,7 +209,7 @@ body.cp .tabs{top:auto}
   var PRINTER = '<svg viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-2"/><path d="M7 14h10v6H7z"/></svg>';
   var HEART = '<svg viewBox="0 0 24 24"><path d="M12 20.5s-7-4.4-9.2-8.9C1.3 8.5 3.1 5.3 6.2 5.3c2 0 3.2 1.1 3.8 2.2.6-1.1 1.8-2.2 3.8-2.2 3.1 0 4.9 3.2 3.4 6.3C19 16.1 12 20.5 12 20.5z"/></svg>';
   function $(s){ return document.querySelector(s); }
-  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function leer(k){ try { return localStorage.getItem(k) || ''; } catch(e) { return ''; } }
   function escribir(k, v){ try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch(e) {} }
   function token(){ var a = new Uint8Array(24); crypto.getRandomValues(a); return Array.prototype.map.call(a, function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); }
@@ -336,11 +339,11 @@ body.cp .tabs{top:auto}
   function tarjeta(f){
     var r = f.ancho && f.alto ? f.ancho + ' / ' + f.alto : '3 / 2';
     var co = puede() ? '<button class="co" data-fav="' + f.id + '" aria-pressed="' + favs.has(f.id) + '" aria-label="Favorita">' + HEART + '</button>' : '';
-    return '<figure class="f' + (imps.has(f.id) ? ' imp' : '') + '" style="aspect-ratio:' + r + '"><img loading="lazy" data-ver="' + f.id + '" alt="" src="' + esc(url(f.t)) + '">' + co + '</figure>';
+    return '<figure class="f' + (imps.has(f.id) ? ' imp' : '') + '" style="aspect-ratio:' + r + '"><img loading="lazy" decoding="async" data-ver="' + f.id + '" alt="" src="' + esc(url(f.t)) + '">' + co + '</figure>';
   }
   function tarjetaFinal(f){
     var r = f.ancho && f.alto ? f.ancho + ' / ' + f.alto : '3 / 2';
-    return '<figure class="f' + (imps.has(f.id) ? ' imp' : '') + '" style="aspect-ratio:' + r + '"><img loading="lazy" data-ver="' + f.id + '" alt="" src="' + esc(url(f.t)) + '">' + (G.descargas && navigator.canShare ? '<button class="sh" data-sh="' + f.id + '" aria-pressed="' + comp.has(f.id) + '" type="button">' + (comp.has(f.id) ? '✓ Para compartir' : 'Compartir') + '</button>' : '') + (G.descargas ? '<a class="dl" href="' + esc(url(f.t, true)) + '" download aria-label="Descargar">' + DESCARGA + '</a>' : '') + (G.bloqueada ? '' : '<button class="pr" data-pr="' + f.id + '" aria-label="Marcar para imprimir" aria-pressed="' + imps.has(f.id) + '" type="button">' + PRINTER + '<span>Imprimir</span></button>') + '</figure>';
+    return '<figure class="f' + (imps.has(f.id) ? ' imp' : '') + '" style="aspect-ratio:' + r + '"><img loading="lazy" decoding="async" data-ver="' + f.id + '" alt="" src="' + esc(url(f.t)) + '">' + (G.descargas && navigator.canShare ? '<button class="sh" data-sh="' + f.id + '" aria-pressed="' + comp.has(f.id) + '" type="button">' + (comp.has(f.id) ? '✓ Para compartir' : 'Compartir') + '</button>' : '') + (G.descargas ? '<a class="dl" href="' + esc(url(f.t, true)) + '" download aria-label="Descargar">' + DESCARGA + '</a>' : '') + (G.bloqueada ? '' : '<button class="pr" data-pr="' + f.id + '" aria-label="Marcar para imprimir" aria-pressed="' + imps.has(f.id) + '" type="button">' + PRINTER + '<span>Imprimir</span></button>') + '</figure>';
   }
   function enEsc(f){ return !escSel || f.escena === escSel; }
   function conTitulos(arr, fn){
