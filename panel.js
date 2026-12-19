@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-var VERSION = 'V1.0.0.47';
+var VERSION = 'V1.0.0.48';
 var W = 'https://galerias-api.alexandergeerre.workers.dev';
 var BASE = 'https://alexandergeerre.github.io/galeria/cliente.html?c=';
 var BASEG = 'https://galerias-api.alexandergeerre.workers.dev/g/', BASEX = 'https://galerias-api.alexandergeerre.workers.dev/x/';
@@ -1764,11 +1764,11 @@ async function dsSet(campo, v){
 }
 function enlaceSeleccion(g, fila, abierto){
   var urlX = g.selection_token ? BASEX + g.selection_token : '', enSel = g.status === 'selection' || g.status === 'selection_sent';
-  var h = '<div class="pn-card"><h2>Enlace de selección</h2><p class="pn-s">Para que tu cliente elija fotos (por ejemplo adicionales). Muestra solo las fotos de selección que todavía NO tienen su final (se comparan por nombre de archivo) y nunca muestra las finales. El enlace de arriba no cambia.</p>';
+  var h = '<div class="pn-card"><h2>Enlace de selección</h2><p class="pn-s">Para que tu cliente elija fotos (por ejemplo adicionales). Cuando está abierta, muestra solo las fotos de selección que todavía NO tienen su final (se comparan por nombre de archivo) y nunca muestra las finales. Cuando está cerrada, tu cliente solo ve el mensaje «Tus fotografías están a salvo» y no ve ninguna foto. El enlace de arriba no cambia.</p>';
   if (!urlX) return h + '<p class="pn-s">Falta ejecutar etapa18.sql en Supabase para activar este enlace.</p></div>';
   h += fila('Enlace de selección', urlX, abierto ? '' : g.access_code);
   if (enSel) h += '<p class="pn-s">La selección está abierta porque la galería está en selección.</p>';
-  else h += '<div class="pn-row"><button class="pn-btn sec" data-act="sel-abrir">' + (g.sel_abierta ? 'Cerrar la selección de este enlace' : 'Abrir la selección de este enlace') + '</button></div><p class="pn-s">' + (g.sel_abierta ? 'Abierta: tu cliente puede elegir fotos adicionales aunque la galería ya esté entregada. Sus finales no se tocan.' : 'Cerrada: tu cliente ve las fotos pero no puede elegir. Ábrela cuando quiera adicionales.') + '</p>';
+  else h += '<div class="pn-row"><button class="pn-btn sec" data-act="sel-abrir">' + (g.sel_abierta ? 'Cerrar la selección de este enlace' : 'Abrir la selección de este enlace') + '</button></div><p class="pn-s">' + (g.sel_abierta ? 'Abierta: tu cliente puede elegir fotos adicionales aunque la galería ya esté entregada. Sus finales no se tocan.' : 'Cerrada: tu cliente ve el mensaje «Tus fotografías están a salvo, ponte en contacto con tu fotógrafo». Ábrela cuando quiera elegir adicionales.') + '</p>';
   if (g.sel_enviada_at) { var fe = new Date(g.sel_enviada_at); if (!isNaN(fe)) h += '<p class="pn-s">Tu cliente envió una selección adicional el ' + esc(fe.toLocaleString('es')) + '.</p>'; }
   return h + '</div>';
 }

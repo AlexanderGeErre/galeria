@@ -161,9 +161,9 @@ body.cp .tabs{top:auto}
     <img class="lgx lgL logo" data-n="logo-oscuro" data-i="0" src="imagenes/logo-oscuro.png" alt=""><img class="lgx lgD logo" data-n="logo-claro" data-i="0" src="imagenes/logo-claro.png" alt="">
     <div class="ojo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.5 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4.2-.9M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></div>
     <div class="esn" id="cerEsc"></div>
-    <h1>Tu galería está cerrada por ahora</h1>
+    <h1 id="cerH">Tu galería está cerrada por ahora</h1>
     <div class="lin"></div>
-    <p>Para visualizarla, ponte en contacto con tu fotógrafo.</p>
+    <p id="cerP">Para visualizarla, ponte en contacto con tu fotógrafo.</p>
     <p class="seg">Tus fotos están guardadas y seguras.</p>
     <div class="acc" id="cerAcc"></div>
   </div>
@@ -262,13 +262,19 @@ body.cp .tabs{top:auto}
   $('#pver').addEventListener('click', function(){ window.scrollTo({ top: $('#galeria').getBoundingClientRect().top + window.scrollY - 56, behavior: 'smooth' }); });
   aplicarTemaC();
 
+  var cerOjo = null;
   function cerradaPantalla(d){
     E = d.estudio || null; codigo = '';
+    var esSel = d.error === 'seleccion_cerrada', ojo = document.querySelector('#cerrada .ojo');
+    if (ojo && cerOjo === null) cerOjo = ojo.innerHTML;
+    if (ojo) ojo.innerHTML = esSel ? '<svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.6-9.4A5.3 5.3 0 0 1 12 6.4a5.3 5.3 0 0 1 9.6 4.7C19.5 15.9 12 20.5 12 20.5z"/></svg>' : cerOjo;
+    $('#cerH').textContent = esSel ? 'Tus fotografías están a salvo' : 'Tu galería está cerrada por ahora';
+    $('#cerP').textContent = esSel ? 'La selección está cerrada por ahora. Si quieres elegir más fotos, ponte en contacto con tu fotógrafo.' : 'Para visualizarla, ponte en contacto con tu fotógrafo.';
     if (E && (E.logo_para_claro || E.logo_para_oscuro)) { var lc = E.logo_para_claro || E.logo_para_oscuro, lo = E.logo_para_oscuro || E.logo_para_claro; document.querySelectorAll('.lgL').forEach(function(i){ i.removeAttribute('data-n'); i.src = lc; i.alt = E.studio_name || ''; }); document.querySelectorAll('.lgD').forEach(function(i){ i.removeAttribute('data-n'); i.src = lo; i.alt = E.studio_name || ''; }); }
     var nom = d.escena || d.galeria || '';
     $('#cerEsc').textContent = nom; $('#cerEsc').hidden = !nom;
     var wa = E && E.wa_phone ? String(E.wa_phone).replace(/\D/g, '') : '', ml = E && E.contact_email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(E.contact_email) ? E.contact_email : '', h = '';
-    if (wa.length >= 8) h += '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola, quisiera ver mi galería «' + nom + '»') + '"><svg viewBox="0 0 24 24"><path d="M4 20l1.3-4.2A8 8 0 1 1 8.4 18.8z"/></svg>Escribir por WhatsApp</a>';
+    if (wa.length >= 8) h += '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent((esSel ? 'Hola, quisiera elegir más fotos de mi galería «' : 'Hola, quisiera ver mi galería «') + nom + '»') + '"><svg viewBox="0 0 24 24"><path d="M4 20l1.3-4.2A8 8 0 1 1 8.4 18.8z"/></svg>Escribir por WhatsApp</a>';
     if (ml) h += '<a class="btn sec" href="mailto:' + esc(ml) + '?subject=' + encodeURIComponent(nom) + '"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Correo</a>';
     $('#cerAcc').innerHTML = h; $('#cerAcc').hidden = !h;
     document.title = nom || (E && E.studio_name) || 'Galería';
@@ -280,7 +286,7 @@ body.cp .tabs{top:auto}
     var btn = $('#go'); btn.disabled = true; btn.textContent = 'Entrando…'; $('#err').textContent = ''; $('#ilErr').innerHTML = '';
     post('/api/client/open', { code: c, token: acc.t, scene: acc.s, visitor: visitor }).then(function(d){
       if (!d.ok) {
-        if (d.error === 'escena_cerrada') { cerradaPantalla(d); return; }
+        if (d.error === 'escena_cerrada' || d.error === 'seleccion_cerrada') { cerradaPantalla(d); return; }
         mostrar('acceso');
         if (silencioso) { escribir('age-acceso', ''); escribir('age-codigo-cliente', ''); return; }
         if (d.error === 'pide_codigo') { $('#err').textContent = 'Esta galería está protegida. Escribe el código que te enviaron.'; $('#cod').focus(); return; }
