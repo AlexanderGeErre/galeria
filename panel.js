@@ -1,9 +1,9 @@
 (function(){
 'use strict';
-var VERSION = 'V1.0.0.45';
+var VERSION = 'V1.0.0.47';
 var W = 'https://galerias-api.alexandergeerre.workers.dev';
 var BASE = 'https://alexandergeerre.github.io/galeria/cliente.html?c=';
-var BASEG = 'https://galerias-api.alexandergeerre.workers.dev/g/';
+var BASEG = 'https://galerias-api.alexandergeerre.workers.dev/g/', BASEX = 'https://galerias-api.alexandergeerre.workers.dev/x/';
 var MAX = 45 * 1048576;
 var ESTADOS = { draft: 'Borrador', selection: 'En selección', selection_sent: 'Selección enviada', delivered: 'Entregada', expired: 'Expirada' };
 var EXTS = ['.png.jpg', '.jpg.jpg', '.jpg', '.png', '.jpeg', '.webp', '.png.png'];
@@ -307,6 +307,7 @@ async function cargarGalerias(){
   var g = await db.from('galleries').select(COLS + ',selection_watermark').is('deleted_at', null).order('created_at', { ascending: false });
   if (g.error) g = await db.from('galleries').select(COLS).is('deleted_at', null).order('created_at', { ascending: false });
   try { var gx = await db.from('galleries').select('id,title_font,scene_titles').is('deleted_at', null); if (!gx.error && Array.isArray(gx.data) && Array.isArray(g.data)) { var mx = {}; gx.data.forEach(function(r){ mx[r.id] = r; }); g.data.forEach(function(r){ if (mx[r.id]) { r.title_font = mx[r.id].title_font; r.scene_titles = mx[r.id].scene_titles; } }); } } catch (e) {}
+  try { var go = await db.from('galleries').select('id,selection_token,sel_abierta,sel_enviada_at').is('deleted_at', null); if (!go.error && Array.isArray(go.data) && Array.isArray(g.data)) { var mo = {}; go.data.forEach(function(r){ mo[r.id] = r; }); g.data.forEach(function(r){ var x = mo[r.id]; if (x) { r.selection_token = x.selection_token; r.sel_abierta = !!x.sel_abierta; r.sel_enviada_at = x.sel_enviada_at; } }); } } catch (e) {}
   try { var gc = await db.from('galleries').select('id,cover_style').is('deleted_at', null); if (!gc.error && Array.isArray(gc.data) && Array.isArray(g.data)) { var mc = {}; gc.data.forEach(function(r){ mc[r.id] = r.cover_style; }); g.data.forEach(function(r){ if (mc[r.id]) r.cover_style = mc[r.id]; }); } } catch (e) {}
   if (g.error) { aviso(g.error.message); return; }
   gals = g.data || [];
@@ -1291,7 +1292,7 @@ function pintarDetalle0(){
       '<div class="pn-card"><h2>' + (abierto ? 'Enlace sin clave' : 'Enlace con código') + '</h2>' +
       (abierto ? '<p class="pn-s">Envía este enlace. Entra directo, sin pedir nada.</p>' + fila('Enlace para el cliente', urlG)
         : '<p class="pn-s">Envía el enlace y el código por separado: el cliente escribe el código al abrirlo.</p>' + fila('Enlace para el cliente', urlG, g.access_code) + '<p class="pn-s">Código de acceso (puedes cambiarlo)</p><div class="pn-copia"><input type="text" id="pn-cod" maxlength="40" value="' + esc(g.access_code) + '"><button class="pn-btn sec" data-act="guardar-codigo">Guardar</button><button class="pn-btn sec" data-act="copiar" data-t="' + esc(g.access_code) + '">Copiar</button></div>' +
-          '<details class="pn-s" style="margin-top:.6rem"><summary>Enlace con el código incluido (entra sin escribirlo)</summary>' + fila('Enlace directo con código', urlC) + '</details>') + '</div>';
+          '<details class="pn-s" style="margin-top:.6rem"><summary>Enlace con el código incluido (entra sin escribirlo)</summary>' + fila('Enlace directo con código', urlC) + '</details>') + '</div>' + enlaceSeleccion(g, fila, abierto);
   }
   $('#pn-main').innerHTML = '<h1>' + esc(TITULOS[tab] || '') + '</h1><div class="pn-sub"><p class="pn-s" style="margin:0">' + esc(g.title) + '</p><span class="pn-pill">' + esc(ESTADOS[g.status] || g.status) + '</span></div><div class="pn-tabs" role="tablist">' + TABS_V.map(function(t){ return '<button type="button" data-act="tab" data-t="' + t[0] + '"' + (tabOn(t[0]) ? ' class="on" aria-selected="true"' : '') + '>' + t[1] + '</button>'; }).join('') + '</div>' + (GRUPOS[tab === 'config' ? 'detalles' : tab === 'impresiones' ? 'favoritas' : tab] ? '<div class="pn-seg" style="margin:0 0 1rem" role="group">' + GRUPOS[tab === 'config' ? 'detalles' : tab === 'impresiones' ? 'favoritas' : tab].map(function(x){ return '<button type="button" data-act="tab" data-t="' + x[0] + '"' + (tab === x[0] ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' : '') + cuerpo;
   if (cur && tab === 'video') { vidIniciar(); var dv = $('#pn-dvid'); if (dv && !dv.open && !vidEdCerrado) { try { dv.showModal(); } catch (e) {} } }
@@ -1761,9 +1762,20 @@ async function dsSet(campo, v){
   if (r.error) { g[campo] = prev; dsRefrescar(); return aviso(/cover_style/.test(r.error.message || '') ? 'Falta ejecutar etapa17.sql en Supabase (ver instrucciones).' : /check constraint|violates/.test(r.error.message || '') ? 'Supabase no acepta este estilo nuevo todavía: ejecuta etapa17.sql.' : /title_font|scene_titles/.test(r.error.message || '') ? 'Falta ejecutar etapa16.sql en Supabase (ver instrucciones).' : r.error.message); }
   aviso('Guardado');
 }
+function enlaceSeleccion(g, fila, abierto){
+  var urlX = g.selection_token ? BASEX + g.selection_token : '', enSel = g.status === 'selection' || g.status === 'selection_sent';
+  var h = '<div class="pn-card"><h2>Enlace de selección</h2><p class="pn-s">Para que tu cliente elija fotos (por ejemplo adicionales). Muestra solo las fotos de selección que todavía NO tienen su final (se comparan por nombre de archivo) y nunca muestra las finales. El enlace de arriba no cambia.</p>';
+  if (!urlX) return h + '<p class="pn-s">Falta ejecutar etapa18.sql en Supabase para activar este enlace.</p></div>';
+  h += fila('Enlace de selección', urlX, abierto ? '' : g.access_code);
+  if (enSel) h += '<p class="pn-s">La selección está abierta porque la galería está en selección.</p>';
+  else h += '<div class="pn-row"><button class="pn-btn sec" data-act="sel-abrir">' + (g.sel_abierta ? 'Cerrar la selección de este enlace' : 'Abrir la selección de este enlace') + '</button></div><p class="pn-s">' + (g.sel_abierta ? 'Abierta: tu cliente puede elegir fotos adicionales aunque la galería ya esté entregada. Sus finales no se tocan.' : 'Cerrada: tu cliente ve las fotos pero no puede elegir. Ábrela cuando quiera adicionales.') + '</p>';
+  if (g.sel_enviada_at) { var fe = new Date(g.sel_enviada_at); if (!isNaN(fe)) h += '<p class="pn-s">Tu cliente envió una selección adicional el ' + esc(fe.toLocaleString('es')) + '.</p>'; }
+  return h + '</div>';
+}
+
 async function cambiar(campos, msg){
   var r = await db.from('galleries').update(campos).eq('id', galId);
-  if (r.error) { aviso(/selection_watermark/.test(r.error.message || '') ? 'Falta ejecutar etapa9.sql en Supabase (ver instrucciones).' : r.error.message); return; }
+  if (r.error) { aviso(/selection_watermark/.test(r.error.message || '') ? 'Falta ejecutar etapa9.sql en Supabase (ver instrucciones).' : /sel_abierta|selection_token/.test(r.error.message || '') ? 'Falta ejecutar etapa18.sql en Supabase (ver VERSIONES).' : r.error.message); return; }
   var g = gal(galId); Object.assign(g, campos); aviso(msg); pintar();
 }
 
@@ -1874,6 +1886,7 @@ async function accion(a, el){
   if (a === 'subir') return subirTodo();
   if (a === 'entregar') { if (await seguro('¿Marcar como entregada? El cliente podrá descargar las finales.')) cambiar({ status: 'delivered', selection_enabled: false, downloads_enabled: true }, 'Galería entregada'); return; }
   if (a === 'reabrir') return cambiar({ status: 'selection', selection_enabled: true, downloads_enabled: false }, 'Selección reabierta');
+  if (a === 'sel-abrir') return cambiar({ sel_abierta: !g.sel_abierta }, g.sel_abierta ? 'Selección cerrada en el enlace de selección' : 'Selección abierta en el enlace de selección');
   if (a === 'salir') return window.cerrarSesion();
   if (a === 'pal-panel') { try { localStorage.setItem('pn-pal', el.dataset.v); } catch(e) {} aplicarTema(); return pintar(); }
   if (a === 'dis-dd') { var du = el.parentNode.querySelector('ul'); if (du) { du.hidden = !du.hidden; if (!du.hidden && du.scrollIntoView) setTimeout(function(){ du.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30); } return; }

@@ -58,11 +58,47 @@ async function analizarAudio(file){
   var AC = root.AudioContext || root.webkitAudioContext; if (!AC) throw new Error('Este navegador no puede leer audio.');
   var ctx = new AC(), buf;
   try { buf = await ctx.decodeAudioData(await file.arrayBuffer()); } finally { try { ctx.close(); } catch (e) {} }
-  var info = { buf: buf, dur: buf.duration, nombre: file.name };
+  return analizarBuffer(buf, file.name);
+}
+function analizarBuffer(buf, nombre){
+  var info = { buf: buf, dur: buf.duration, nombre: nombre };
   var m = mono(buf, 22050, 90), env = envolvente(m.d, m.sr);
   var r = mejorRitmo(env.f, env.hop, 70, 180);
   info.bpm = r.bpm; info.fase = r.fase; info.env = env;
   return info;
+}
+function completarAudio(info){
+  if (root.Trailer) { try { info.drop = root.Trailer.detectarDrop(info.buf, 6); } catch (e) { info.drop = null; } }
+  try { if (root.Ritmo) { info.ritmo = root.Ritmo.analizar(info.buf); if (info.ritmo.beats.length > 8) { info.bpm = info.ritmo.bpm; info.fase = info.ritmo.beats[0]; } } } catch (e) { info.ritmo = null; }
+  return info;
+}
+/* ---------- Unir dos canciones con una mezcla suave, justo sobre un pulso ---------- */
+// A y B: { ch: [Float32Array…], sr, dur }. p: { a0 (dónde empieza A), tCut (segundo donde B ya manda), X (duración de la mezcla), bEntry (segundo de B que cae en tCut), maxLen }
+function unirCanales(A, B, p){
+  var sr = A.sr, n = Math.max(1, Math.floor(Math.min(p.maxLen, p.tCut + Math.max(0, B.dur - p.bEntry)) * sr)), out = [new Float32Array(n), new Float32Array(n)], c, i;
+  function canal(S, k){ return S.ch[Math.min(k, S.ch.length - 1)]; }
+  function mu(S, k, t){ var a = canal(S, k), x = t * S.sr, i0 = Math.floor(x); if (i0 < 0 || i0 >= a.length - 1) return 0; var f = x - i0; return a[i0] * (1 - f) + a[i0 + 1] * f; }
+  var tIni = p.tCut - p.X;
+  for (c = 0; c < 2; c++) for (i = 0; i < n; i++) {
+    var t = i / sr, gA, gB;
+    if (t < tIni) { gA = 1; gB = 0; } else if (t < p.tCut) { var u = (t - tIni) / p.X; gA = Math.cos(u * Math.PI / 2); gB = Math.sin(u * Math.PI / 2); } else { gA = 0; gB = 1; }
+    var v = 0; if (gA > 0) v += gA * mu(A, c, p.a0 + t); if (gB > 0) v += gB * mu(B, c, p.bEntry + (t - p.tCut));
+    out[c][i] = v;
+  }
+  return out;
+}
+function planUnion(A, B, T){
+  var bpm = A.bpm || 120, bA = 60 / bpm, a0 = A.fase || 0, objetivo = Math.max(8, T * 0.5);
+  var tCut = Math.round(objetivo / bA) * bA, X = Math.max(2, Math.round(3.5 / bA)) * bA;
+  if (a0 + tCut > A.dur - 0.05) tCut = Math.floor((A.dur - a0 - 0.05) / bA) * bA;
+  if (tCut < 6) return null;
+  if (X > tCut * 0.6) X = Math.max(1, Math.floor(tCut * 0.6 / bA)) * bA;
+  var bEntry = B.fase || 0, falta = Math.max(0, T - tCut) + 2;
+  if (B.drop && B.drop.t != null && B.drop.t >= X && B.dur - B.drop.t >= falta) {
+    bEntry = B.drop.t;
+    if (B.ritmo && B.ritmo.beats && B.ritmo.beats.length > 8) { var mejor = bEntry, md = 1e9; B.ritmo.beats.forEach(function(x){ var d = Math.abs(x - bEntry); if (d < md) { md = d; mejor = x; } }); if (md < 0.6) bEntry = mejor; }
+  }
+  return { a0: a0, tCut: tCut, X: X, bEntry: bEntry, maxLen: T + 8 };
 }
 function mono(buf, sr, maxSeg){
   var n = Math.min(buf.length, Math.floor(maxSeg * buf.sampleRate)), c0 = buf.getChannelData(0), c1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
@@ -331,8 +367,8 @@ function montar(el, A){
   function PERFIL(){ var p0 = PERFIL0(), cc = COLORES[st.col]; return p0 && cc ? Object.assign({}, p0, { filtro: cc[0], tinte: cc[1] }) : p0; }
   function PERFIL0(){
     var b = root.Trailer && root.Trailer.PERFILES[st.ev]; if (!b || !st.cine) return b;
-    if (st.reels) return Object.assign({}, b, { cine: true, reels: true, fuentes: b.letras ? b.fuentes : [{ f: '"Syne","Archivo Black",Arial,sans-serif', w: '800' }], cols: [['#ffffff', '#f2f2f2']], filtro: 'contrast(1.06) saturate(1.12) brightness(1.04)', tinte: 'rgba(255,214,170,.10)', pool: [], ritmo: { lo: 1.1, hi: 2.6, largo: 3, pL: .1, rafaga: 0 }, leaks: 0 });
-    return Object.assign({}, b, { cine: true, fuentes: b.letras ? b.fuentes : [{ f: '"Syne","Archivo Black",Arial,sans-serif', w: '800' }], cols: b.letras ? b.cols : [['#ffffff', '#e8e8e8']], filtro: 'contrast(1.18) saturate(.9) brightness(.94)', tinte: 'rgba(255,150,80,.16)', pool: ['barrido', 'flash', 'zoom', 'glitch', 'golpe', 'crash'], ritmo: { lo: 1, hi: 2.1, largo: 3, pL: .08, rafaga: 0 }, leaks: 0 });
+    if (st.reels) return Object.assign({}, b, { cine: true, reels: true, fuentes: b.letras ? b.fuentes : [{ f: '"Syne","Archivo Black",Arial,sans-serif', w: '800' }], cols: [['#ffffff', '#f2f2f2']], filtro: 'contrast(1.06) saturate(1.06) brightness(1.04)', tinte: 'rgba(255,214,170,.07)', pool: [], ritmo: { lo: 1.1, hi: 2.6, largo: 3, pL: .1, rafaga: 0 }, leaks: 0 });
+    return Object.assign({}, b, { cine: true, fuentes: b.letras ? b.fuentes : [{ f: '"Syne","Archivo Black",Arial,sans-serif', w: '800' }], cols: b.letras ? b.cols : [['#ffffff', '#e8e8e8']], filtro: 'contrast(1.18) saturate(.9) brightness(.94)', tinte: 'rgba(255,170,110,.10)', pool: ['barrido', 'flash', 'zoom', 'glitch', 'golpe', 'crash'], ritmo: { lo: 1, hi: 2.1, largo: 3, pL: .08, rafaga: 0 }, leaks: 0 });
   }
   var EVS = Object.keys(root.Trailer ? root.Trailer.PERFILES : {}).map(function(k){ return [k, root.Trailer.PERFILES[k].n]; });
   var DURS = [15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 270, 300];
@@ -346,11 +382,11 @@ function montar(el, A){
   '<input type="text" id="cl-n2" class="cl-nm" maxlength="16" placeholder="Segundo nombre (opcional)" aria-label="Segundo nombre" hidden>' +
   '<button class="vs-chip" type="button" id="cl-n2b">+ Segundo nombre</button>' +
   '<span class="cl-g"><span class="cl-lb">Evento:</span><select class="cl-sel" id="cl-ev">' + EVS.map(function(e){ return '<option value="' + e[0] + '">' + e[1] + '</option>'; }).join('') + '</select></span>' +
-  '<span class="cl-g"><span class="cl-lb">Estilo:</span><select class="cl-sel" id="cl-es"><option value="0">Clásico</option><option value="1">Cinematográfico</option><option value="2">Reels (1 minuto)</option></select></span>' +
+  '<span class="cl-g"><span class="cl-lb">Estilo:</span><select class="cl-sel" id="cl-es"><option value="0">Clásico</option><option value="1">Cinematográfico</option><option value="2">Reels</option></select></span>' +
   '<div id="cl-frw" hidden style="flex-basis:100%;margin-top:.5rem"><div id="cl-ftw" class="pn-row" style="margin:0 0 .5rem;gap:.6rem;flex-wrap:wrap"><input id="cl-ft" class="pn-in" style="flex:1 1 12rem" maxlength="40" placeholder="Texto sobre el nombre (opcional). Ej: Mis"><input id="cl-fs" class="pn-in" style="flex:1 1 12rem" maxlength="40" placeholder="Texto bajo el nombre (opcional). Ej: 3 AÑITOS"><label style="display:flex;align-items:center;gap:.35rem;font-size:.9rem"><input id="cl-fc" type="checkbox"> Mi marca abajo</label></div><input id="cl-fr" class="pn-in" style="width:100%" placeholder="Frases de las tarjetas separadas por | (opcional). Ej: ALGO GRANDE | VIENE EN CAMINO | ¿ESTÁS LISTO?"><label style="display:flex;align-items:center;gap:.35rem;font-size:.9rem;margin-top:.4rem"><input id="cl-tj" type="checkbox"> Si no escribo frases, poner tarjetas automáticas (fondo negro y blanco)</label></div>' +
   '<span class="cl-g"><span class="cl-lb">Marca de agua:</span><select class="cl-sel" id="cl-wm"><option value="none">Sin marca</option><option value="abajo">Abajo (centro)</option><option value="esquina">Esquina inferior</option><option value="arriba">Arriba (centro)</option></select></span>' + '<span class="cl-g"><span class="cl-lb">Color:</span><select class="cl-sel" id="cl-col"><option value="auto">Automático</option><option value="vivo">Vivo y brillante</option><option value="calido">Cálido</option><option value="fresco">Fresco</option><option value="suave">Suave</option><option value="natural">Natural (sin cambios)</option></select></span>' +
   '<span class="cl-g"><span class="cl-lb">Duración:</span><select class="cl-sel" id="cl-dtot">' + DURS.map(function(d){ return '<option value="' + d + '">' + etqDur(d) + '</option>'; }).join('') + '</select></span>' +
-  '<span class="cl-g"><span class="cl-lb">Música:</span><select class="cl-sel" id="cl-mus"><option value="auto">Sin música</option><option value="mia">Subir mi canción…</option></select></span>' +
+  '<span class="cl-g"><span class="cl-lb">Música:</span><select class="cl-sel" id="cl-mus"><option value="auto">Sin música</option><option value="mia">Subir mi canción…</option><option value="dos">Subir 2 canciones (con transición)…</option></select></span>' +
   '<button class="vs-chip" type="button" id="cl-otra">↻ Otra versión</button></div>' +
   '<div class="vs-tx cl-tx" id="cl-etqs"><div><label class="pn-s" for="cl-e1">Etiqueta 1</label><input type="text" id="cl-e1" maxlength="16"><label class="pn-s" for="cl-e2">Etiqueta 2</label><input type="text" id="cl-e2" maxlength="16"></div></div>' +
   '<div class="np-pv vs-pv"><div class="vs-pcol"><div class="np-dev v" id="cl-dev"><canvas id="cl-cv" width="360" height="640"></canvas></div>' +
@@ -363,8 +399,8 @@ function montar(el, A){
   '<div class="pn-row"><label><input id="cl-fx" type="checkbox"> Efectos de sonido (opcional)</label><label><input id="cl-ci2" type="checkbox" checked> Tarjeta final con mi marca (4 s)</label></div>' +
   '<div class="pn-row"><label>Texto de la marca de agua <input id="cl-wmt" type="text" class="pn-in" maxlength="40" placeholder="Alexander Ge Erre"></label></div>' +
   '<div class="pn-row"><label>Volumen música <input id="cl-vm" type="range" min="0" max="1" step="0.05" value="0.9"></label><label>Volumen efectos <input id="cl-ve" type="range" min="0" max="1" step="0.05" value="0.7"></label></div>' +
-  '<div id="cl-au" hidden><p class="pn-s">Usando tu canción: <b id="cl-an"></b> <button class="pn-btn sec" type="button" id="cl-aq">Quitar y usar música automática</button></p><div class="pn-row"><label>Ritmo (pulsos por minuto) <input id="cl-bpm" type="number" min="50" max="220" step="0.5" style="width:6rem"></label><label>Empezar en el segundo <input id="cl-ini" type="number" min="0" step="0.1" style="width:6rem"></label></div><div class="pn-row"><label><input id="cl-al" type="checkbox" checked> Hacer coincidir la parte más fuerte de la canción con el golpe del video</label></div></div>' +
-  '<input id="cl-a" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac" hidden><div id="cl-mc"></div></div></details>' +
+  '<div id="cl-au" hidden><p class="pn-s">Usando tu canción: <b id="cl-an"></b> <button class="pn-btn sec" type="button" id="cl-aq">Quitar y usar música automática</button></p><p class="pn-s"><button class="pn-btn sec" type="button" id="cl-b2">+ Agregar 2.ª canción (cambia a la mitad con una mezcla suave)</button><span id="cl-w2" hidden>2.ª canción: <b id="cl-an2"></b> <button class="pn-btn sec" type="button" id="cl-sw">Cambiar el orden</button> <button class="pn-btn sec" type="button" id="cl-aq2">Quitar la 2.ª</button></span></p><div class="pn-row"><label>Ritmo (pulsos por minuto) <input id="cl-bpm" type="number" min="50" max="220" step="0.5" style="width:6rem"></label><label>Empezar en el segundo <input id="cl-ini" type="number" min="0" step="0.1" style="width:6rem"></label></div><div class="pn-row"><label><input id="cl-al" type="checkbox" checked> Hacer coincidir la parte más fuerte de la canción con el golpe del video</label></div></div>' +
+  '<input id="cl-a" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac" hidden><input id="cl-a2" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac" hidden><input id="cl-a3" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac" multiple hidden><div id="cl-mc"></div></div></details>' +
   '<p class="pn-s">La vista previa puede verse con saltos en computadoras lentas; el video final sale perfecto. Si subes una canción con derechos de autor, Instagram o TikTok pueden silenciarla. La música automática la crea el programa y no tiene ese problema.</p></div>' +
   '<div class="pn-card cl-side"><div class="cl-hd"><h2>Clips</h2><label class="pn-btn sec" style="cursor:pointer">+ Agregar clips<input id="cl-f" type="file" accept="video/*,.mp4,.mov" multiple hidden></label></div><p class="pn-s ay">Pon un número al inicio del nombre si quieres orden (01.mp4, 02.mp4…). Se usan todos los trozos, sin repetir. <span id="cl-n"></span></p><div id="cl-l"></div></div></div>' +
   '<div class="pn-card cl-ad" hidden><div class="pn-row"><label>Título <input id="cl-t" type="text" maxlength="30"></label><label>Subtítulo <input id="cl-s" type="text" maxlength="50"></label></div><div class="pn-row"><label>Escena <select id="cl-be"><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select></label><label><input id="cl-ci" type="checkbox" checked></label></div></div>';
@@ -386,8 +422,8 @@ function montar(el, A){
   function alerta(t){ var a = q('cl-av'); a.hidden = !t; a.textContent = t || ''; }
   function controles(){ var d = st.esc ? st.esc.duracion : duracionTotal(), sk = q('cl-t0'); if (document.activeElement !== sk) sk.value = d ? Math.round(st.t / d * 1000) : 0; q('cl-tm').textContent = mmss(st.t) + ' / ' + mmss(d); q('cl-play').textContent = st.play ? '❚❚' : '▶'; }
   function pintarOpc(){ var d = dims(); q('cl-dev').className = 'np-dev ' + st.fmt; q('cl-res').textContent = d[0] + ' × ' + d[1] + ' px'; el.querySelectorAll('[data-clf]').forEach(function(b){ b.classList.toggle('on', b.dataset.clf === st.fmt); }); el.querySelectorAll('[data-clq]').forEach(function(b){ b.classList.toggle('on', b.dataset.clq === st.cal); }); }
-  function totalPedido(){ var T = st.total; if (st.audio) T = Math.min(T, Math.max(10, Math.floor(st.audio.dur - 1))); return T; }
-  function opcionesPlan(){ var pf = PERFIL(), pb = root.Trailer && root.Trailer.PERFILES[st.ev], nn = [st.n1, st.n2on || (pb && pb.nombres2) ? st.n2 : ''].filter(Boolean).join(' & '), mk = st.marca || {}; return { colorDom: colorDom(), marcaAgua: { pos: st.wm.pos, texto: st.wm.texto || (mk.nombre || 'Alexander Ge Erre') }, cine: !!st.cine, reels: !!st.reels, frases: String(st.frases || '').split('|'), tarjetasAuto: !!st.tj, finalTop: st.reels ? st.ftop : (st.ftop || (nn ? (pb ? pb.n : '') : '')), finalMain: st.reels ? nn : (nn || (pb ? pb.n : '')), finalSub: st.reels ? st.fsub : (st.fsub || 'Fotografía y video'), finalCreditos: st.fcr ? [mk.nombre || 'Alexander Ge Erre'] : [], bpm: st.audio ? st.bpm : (pf ? pf.bpm : st.bpm), clips: st.clips, nombre1: st.n1, nombre2: st.n2on || (pf && pf.nombres2) ? st.n2 : '', cierre: st.cierre, semilla: st.semilla, total: totalPedido(), perfil: pf, musicaAuto: false, pulsos: pulsosPlan(), energia: energiaPlan(), esFuerte: fuertePlan() }; }
+  function totalPedido(){ var T = st.total - 1; if (st.audio) T = Math.min(T, Math.max(10, Math.floor(st.audio.dur - 1))); return T; }
+  function opcionesPlan(){ var pf = PERFIL(), pb = root.Trailer && root.Trailer.PERFILES[st.ev], nn = [st.n1, st.n2on || (pb && pb.nombres2) ? st.n2 : ''].filter(Boolean).join(' & '), mk = st.marca || {}; return { colorDom: colorDom(), marcaAgua: { pos: st.wm.pos, texto: st.wm.texto || (mk.nombre || 'Alexander Ge Erre') }, cine: !!st.cine, reels: !!st.reels, frases: String(st.frases || '').split('|'), tarjetasAuto: !!st.tj, finalTop: st.reels ? st.ftop : (st.ftop || (nn ? (pb ? pb.n : '') : '')), finalMain: st.reels ? nn : (nn || (pb ? pb.n : '')), finalSub: st.reels ? st.fsub : (st.fsub || 'Fotografía y video'), finalCreditos: st.fcr ? [mk.nombre || 'Alexander Ge Erre'] : [], bpm: st.audio ? st.bpm : (pf ? pf.bpm : st.bpm), clips: st.clips, nombre1: st.n1, nombre2: st.n2on || (pf && pf.nombres2) ? st.n2 : '', cierre: st.cierre, semilla: st.semilla, total: totalPedido(), perfil: pf, musicaAuto: false, tCambio: (st.audio && st.audio.cambio != null && ini0() != null) ? st.audio.cambio - ini0() : null, pulsos: pulsosPlan(), energia: energiaPlan(), esFuerte: fuertePlan() }; }
   function ini0(){ var R = st.audio && st.audio.ritmo; if (!R || R.beats.length < 8) return null; var b = R.beats.find(function(t){ return t >= .1; }); return b == null ? 0 : b; }
   function pulsosPlan(){ var R = st.audio && st.audio.ritmo, i0 = ini0(); if (i0 == null) return null; return R.beats.filter(function(t){ return t >= i0; }).map(function(t){ return t - i0; }); }
   function energiaPlan(){ var R = st.audio && st.audio.ritmo, i0 = ini0(); if (i0 == null) return null; return function(t){ return root.Ritmo.energiaEn(R, i0 + t); }; }
@@ -508,7 +544,7 @@ function montar(el, A){
     st.play = true; controles();
     try {
       var m = medidasVista(); if (!st.esc || st.esc.W !== m[0] || st.esc.H !== m[1]) { estado('Preparando la vista previa…'); st.mix = null; st.esc = await crear(m[0], m[1]); estado(''); }
-      var esc = st.esc, k = JSON.stringify([st.ev, st.tpl, st.semilla, st.total, !!st.audio, st.n1, st.n2, st.bpm, st.ini, st.volM, st.volE, st.efectos, st.cierre, st.alinear, esc.duracion, st.clips.length, st.cine, st.reels]);
+      var esc = st.esc, k = JSON.stringify([st.ev, st.tpl, st.semilla, st.total, !!st.audio, (st.audio && st.audio.cambio) || 0, st.n1, st.n2, st.bpm, st.ini, st.volM, st.volE, st.efectos, st.cierre, st.alinear, esc.duracion, st.clips.length, st.cine, st.reels]);
       if (!st.mix || st.mixK !== k) { estado('Preparando el sonido…'); st.mix = await mezcla(esc); st.mixK = k; estado(''); }
       if (!st.play) return;
       if (st.t >= esc.duracion - 0.2) st.t = 0;
@@ -543,15 +579,44 @@ function montar(el, A){
     if (nums.some(function(n){ return n === 1e9; })) aviso('Algún clip no empieza con número. Se ordenó por nombre. Usa 01, 02, 03… para controlar el orden.');
     st.esc = null; estado(''); pintarLista(); vista();
   };
-  q('cl-a').onchange = async function(){
-    var f = q('cl-a').files && q('cl-a').files[0]; q('cl-a').value = ''; if (!f) return;
-    estado('Analizando la canción y buscando el ritmo…'); q('cl-an').textContent = f.name;
+  function aplicarAudio(){
+    var a = st.audio; if (!a) return;
+    st.bpm = Math.round(a.bpm * 2) / 2; st.ini = Math.round(a.fase * 100) / 100;
+    q('cl-bpm').value = st.bpm; q('cl-ini').value = st.ini.toFixed(2); q('cl-au').hidden = false; q('cl-mus').value = 'mia';
+    q('cl-an').textContent = st.aud1 ? st.aud1.nombre : ''; var d2 = !!st.aud2; q('cl-w2').hidden = !d2; q('cl-b2').hidden = d2; q('cl-an2').textContent = d2 ? st.aud2.nombre : '';
+    st.mix = null; st.esc = null;
+  }
+  // Une la 1.ª y la 2.ª canción para el largo pedido (si solo hay una, se usa tal cual)
+  async function armarAudio(){
+    if (!st.aud1) { st.audio = null; return; }
+    if (!st.aud2) { st.audio = st.aud1; return; }
+    var T = Math.max(10, st.total - 1), A = st.aud1, B = st.aud2, pl = planUnion(A, B, T);
+    if (!pl) { st.audio = A; aviso('La 1.ª canción es muy corta para dejar espacio a la 2.ª. Se usa solo la primera.'); return; }
+    estado('Uniendo las dos canciones con una mezcla suave…'); await dormir(30);
+    var mk = function(S){ var ch = []; for (var k = 0; k < S.buf.numberOfChannels; k++) ch.push(S.buf.getChannelData(k)); return { ch: ch, sr: S.buf.sampleRate, dur: S.dur }; };
+    var Bm = mk(B), Am = mk(A);
+    if (Bm.sr !== Am.sr) { var f = Am.sr / Bm.sr; Bm = { ch: Bm.ch.map(function(a){ var o = new Float32Array(Math.floor(a.length * f)); for (var q2 = 0; q2 < o.length; q2++) { var x = q2 / f, j = Math.floor(x), r = x - j; o[q2] = (a[j] || 0) * (1 - r) + (a[j + 1] || 0) * r; } return o; }), sr: Am.sr, dur: Bm.dur }; }
+    var out = unirCanales(Am, Bm, pl), OA = root.OfflineAudioContext || root.webkitOfflineAudioContext, cx = new OA(2, 1, Am.sr), buf = cx.createBuffer(2, out[0].length, Am.sr);
+    buf.getChannelData(0).set(out[0]); buf.getChannelData(1).set(out[1]);
+    var info = completarAudio(analizarBuffer(buf, A.nombre + '  +  ' + B.nombre)); info.drop = null; info.cambio = pl.tCut; info.dosCanciones = true;
+    st.audio = info;
+  }
+  async function leerCancion(f){ var info = await analizarAudio(f); return completarAudio(info); }
+  async function cargarCanciones(fs){
     try {
-      st.audio = await analizarAudio(f); if (root.Trailer) { try { st.audio.drop = root.Trailer.detectarDrop(st.audio.buf, 6); } catch (e) { st.audio.drop = null; } } try { if (root.Ritmo) { estado('Analizando los pulsos de tu canción…'); st.audio.ritmo = root.Ritmo.analizar(st.audio.buf); if (st.audio.ritmo.beats.length > 8) { st.audio.bpm = st.audio.ritmo.bpm; st.audio.fase = st.audio.ritmo.beats[0]; } } } catch (e) { st.audio.ritmo = null; } st.bpm = Math.round(st.audio.bpm * 2) / 2; st.ini = Math.round(st.audio.fase * 100) / 100;
-      q('cl-bpm').value = st.bpm; q('cl-ini').value = st.ini.toFixed(2); q('cl-au').hidden = false; q('cl-mus').value = 'mia'; st.mix = null; estado('Ritmo detectado: ' + st.bpm + ' pulsos por minuto. Si no suena bien, cámbialo a mano.');
-      st.esc = null; vista();
-    } catch (e) { st.audio = null; q('cl-an').textContent = ''; q('cl-mus').value = 'auto'; estado(''); aviso('No se pudo leer esa canción. Prueba con un MP3 o WAV.'); }
-  };
+      estado('Analizando la canción y buscando el ritmo…');
+      if (fs[0]) { st.aud1 = await leerCancion(fs[0]); }
+      if (fs[1]) { estado('Analizando la 2.ª canción…'); st.aud2 = await leerCancion(fs[1]); }
+      await armarAudio(); aplicarAudio();
+      estado(st.aud2 ? 'Listo: la música cambia a la mitad con una mezcla suave sobre el ritmo.' : 'Ritmo detectado: ' + st.bpm + ' pulsos por minuto. Si no suena bien, cámbialo a mano.'); vista();
+    } catch (e) { estado(''); if (!st.aud1) { st.audio = null; q('cl-an').textContent = ''; q('cl-mus').value = 'auto'; } aviso('No se pudo leer esa canción. Prueba con un MP3 o WAV.'); }
+  }
+  q('cl-a').onchange = function(){ var f = q('cl-a').files && q('cl-a').files[0]; q('cl-a').value = ''; if (f) { st.aud1 = null; st.aud2 = null; cargarCanciones([f]); } };
+  q('cl-a2').onchange = function(){ var f = q('cl-a2').files && q('cl-a2').files[0]; q('cl-a2').value = ''; if (f && st.aud1) cargarCanciones([null, f]); };
+  q('cl-a3').onchange = function(){ var fs = Array.prototype.slice.call(q('cl-a3').files || [], 0, 2); q('cl-a3').value = ''; if (!fs.length) return; if (fs.length < 2) aviso('Elegiste solo una canción. Para la 2.ª usa «+ Agregar 2.ª canción» en Más opciones.'); st.aud1 = null; st.aud2 = null; cargarCanciones(fs); };
+  q('cl-b2').onclick = function(){ if (st.aud1) q('cl-a2').click(); };
+  q('cl-aq2').onclick = async function(){ st.aud2 = null; await armarAudio(); aplicarAudio(); estado('Se quitó la 2.ª canción.'); vista(); };
+  q('cl-sw').onclick = async function(){ var tmp = st.aud1; st.aud1 = st.aud2; st.aud2 = tmp; await armarAudio(); aplicarAudio(); estado('Se cambió el orden de las canciones.'); vista(); };
   q('cl-bpm').onchange = function(){ var v = clamp(parseFloat(q('cl-bpm').value) || 120, 50, 220); st.bpm = v; q('cl-bpm').value = v; if (st.audio) { st.ini = Math.round(fasePara(st.audio, v) * 100) / 100; q('cl-ini').value = st.ini.toFixed(2); } st.esc = null; vista(); };
   q('cl-ini').onchange = function(){ var v = Math.max(0, parseFloat(q('cl-ini').value) || 0); if (st.audio) { var beat = 60 / st.bpm, ph = st.audio.fase; v = ph + Math.round((v - ph) / beat) * beat; if (v < 0) v += beat; } st.ini = Math.round(v * 100) / 100; q('cl-ini').value = st.ini.toFixed(2); };
   q('cl-fx').onchange = function(){ st.efectos = q('cl-fx').checked; };
@@ -588,7 +653,7 @@ function montar(el, A){
   q('cl-ci2').onchange = function(){ st.cierre = q('cl-ci2').checked; q('cl-ci').checked = st.cierre; st.esc = null; vista(); };
   q('cl-ci').onchange = function(){ st.cierre = q('cl-ci').checked; q('cl-ci2').checked = st.cierre; st.esc = null; vista(); };
   q('cl-otra').onclick = function(){ st.semilla = 1 + Math.floor(Math.random() * 9970); st.esc = null; vista(); estado('Nueva versión: los efectos y su orden cambiaron.'); };
-  q('cl-dtot').onchange = function(){ st.total = +q('cl-dtot').value; st.esc = null; st.mix = null; vista(); };
+  q('cl-dtot').onchange = async function(){ st.total = +q('cl-dtot').value; st.esc = null; st.mix = null; if (st.aud2) { try { await armarAudio(); aplicarAudio(); estado(''); } catch (e) { estado(''); } } vista(); };
   q('cl-al').onchange = function(){ st.alinear = q('cl-al').checked; };
   function aplicarEvento(){
     var pf = PERFIL(), et = ETQ[st.ev] || ['', '']; st.e1 = et[0]; st.e2 = et[1]; q('cl-e1').value = st.e1; q('cl-e2').value = st.e2;
@@ -596,7 +661,7 @@ function montar(el, A){
     q('cl-n1').placeholder = st.ev === 'boda' ? 'Nombre de ella (ej: RIYA)' : 'Nombre (ej: RIYA)'; q('cl-n2').placeholder = st.ev === 'boda' ? 'Nombre de él (ej: UDAY)' : 'Segundo nombre (opcional)';
     if (!st.audio && pf) st.bpm = pf.bpm; st.esc = null; st.mix = null;
   }
-  q('cl-es').onchange = function(){ parar(); var ev = q('cl-es').value; st.cine = ev !== '0'; st.reels = ev === '2'; q('cl-frw').hidden = !st.cine; st.fcr = !st.reels; q('cl-fc').checked = st.fcr; if (st.reels) { st.total = 60; var sd = q('cl-dtot'); if (sd) { sd.value = '60'; } } st.esc = null; st.mix = null; vista(); };
+  q('cl-es').onchange = function(){ parar(); var ev = q('cl-es').value; st.cine = ev !== '0'; st.reels = ev === '2'; q('cl-frw').hidden = !st.cine; st.fcr = !st.reels; q('cl-fc').checked = st.fcr; st.esc = null; st.mix = null; vista(); };
   q('cl-ft').onchange = function(){ parar(); st.ftop = q('cl-ft').value.trim(); st.esc = null; st.mix = null; vista(); };
   q('cl-fs').onchange = function(){ parar(); st.fsub = q('cl-fs').value.trim(); st.esc = null; st.mix = null; vista(); };
   q('cl-fc').checked = st.fcr; q('cl-fc').onchange = function(){ parar(); st.fcr = q('cl-fc').checked; st.esc = null; st.mix = null; vista(); };
@@ -604,8 +669,8 @@ function montar(el, A){
   q('cl-fr').onchange = function(){ parar(); st.frases = q('cl-fr').value; st.esc = null; st.mix = null; vista(); };
   q('cl-ev').onchange = function(){ parar(); st.ev = q('cl-ev').value; aplicarEvento(); vista(); };
   q('cl-n2b').onclick = function(){ st.n2on = true; aplicarEvento(); q('cl-n2').focus(); };
-  q('cl-mus').onchange = function(){ if (q('cl-mus').value === 'mia') { q('cl-mus').value = st.audio ? 'mia' : 'auto'; q('cl-a').click(); } else if (st.audio) q('cl-aq').click(); };
-  q('cl-aq').onclick = function(){ st.audio = null; q('cl-au').hidden = true; q('cl-an').textContent = ''; q('cl-mus').value = 'auto'; aplicarEvento(); vista(); };
+  q('cl-mus').onchange = function(){ var v = q('cl-mus').value; if (v === 'mia') { q('cl-mus').value = st.audio ? 'mia' : 'auto'; q('cl-a').click(); } else if (v === 'dos') { q('cl-mus').value = st.audio ? 'mia' : 'auto'; q('cl-a3').click(); } else if (st.audio) q('cl-aq').click(); };
+  q('cl-aq').onclick = function(){ st.audio = null; st.aud1 = null; st.aud2 = null; q('cl-au').hidden = true; q('cl-an').textContent = ''; q('cl-mus').value = 'auto'; aplicarEvento(); vista(); };
   q('cl-dtot').value = String(st.total);
   async function cargarDemo(){
     if (st.clips.length || A.sinDemo) return;

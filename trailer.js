@@ -11,6 +11,36 @@ function ease(p){ p = clamp(p, 0, 1); return p < .5 ? 4 * p * p * p : 1 - Math.p
 function easeOut(p){ p = clamp(p, 0, 1); return 1 - Math.pow(1 - p, 3); }
 function smooth(a, b, x){ var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 function lienzo(w, h){ var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+
+/* ---------- Cuidado de la piel: los tintes de color NO se aplican donde hay piel ---------- */
+var _mkPiel = null, _capaP = null;
+function suaviza(x, a, b, e){ return clamp((x - (a - e)) / e, 0, 1) * clamp(((b + e) - x) / e, 0, 1); }
+function pielP(r, g, b){ // 0..1: qué tanto se parece este color a una piel (de clara a oscura)
+  var Y = .299 * r + .587 * g + .114 * b; if (Y < 28 || Y > 248) return 0;
+  var cb = 128 - .168736 * r - .331264 * g + .5 * b, cr = 128 + .5 * r - .418688 * g - .081312 * b;
+  var p = suaviza(cb, 77, 127, 7) * suaviza(cr, 133, 173, 7) * clamp((Y - 28) / 30, 0, 1);
+  if (r < g || r < b) p *= .35; // la piel siempre tiene más rojo que verde y azul
+  var cro = Math.max(r, g, b) - Math.min(r, g, b); if (cro < 22) p *= clamp(cro / 22, 0, 1); // blancos y grises no son piel
+  return p;
+}
+function mascaraPiel(fr, W, H){
+  var w = 54, h = Math.max(8, Math.round(w * H / W)), i, x, y, dx, dy;
+  if (!_mkPiel || _mkPiel.width !== w || _mkPiel.height !== h) _mkPiel = lienzo(w, h);
+  var c = _mkPiel.getContext('2d', { willReadFrequently: true }); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, w, h); c.drawImage(fr, 0, 0, w, h);
+  var im = c.getImageData(0, 0, w, h), d = im.data, A = new Float32Array(w * h), B = new Float32Array(w * h);
+  for (i = 0; i < w * h; i++) A[i] = pielP(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var m = 0; for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++) { var xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; var v = A[yy * w + xx]; if (v > m) m = v; } B[y * w + x] = m; }
+  for (i = 0; i < w * h; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 0; d[i * 4 + 3] = Math.round(clamp(B[i] * 1.3, 0, 1) * 255); }
+  c.putImageData(im, 0, 0); return _mkPiel;
+}
+// Pinta una capa de color y la aplica sobre cx, dejando fuera (modo 'fuera') o solo dentro (modo 'dentro') de la piel. tf = el mismo zoom/movimiento del video.
+function capaPiel(cx, W, H, mp, pintar, modo, alfa, tf, zona){
+  if (!_capaP || _capaP.width !== W || _capaP.height !== H) _capaP = lienzo(W, H);
+  var t = _capaP.getContext('2d'); t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'source-over'; t.globalAlpha = 1; t.filter = 'none'; t.clearRect(0, 0, W, H); pintar(t);
+  if (mp) { t.globalCompositeOperation = zona === 'dentro' ? 'destination-in' : 'destination-out'; t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high'; t.save(); if (tf) tf(t); t.drawImage(mp, 0, 0, W, H); t.restore(); }
+  else if (zona === 'dentro') t.clearRect(0, 0, W, H);
+  t.restore(); cx.save(); cx.globalCompositeOperation = modo; cx.globalAlpha = alfa == null ? 1 : alfa; cx.drawImage(_capaP, 0, 0); cx.restore();
+}
 function rng(s){ var x = (s >>> 0) || 1; return function(){ x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; }
 function cubrir(cx, src, sw, sh, W, H){ var k = Math.max(W / sw, H / sh), w = sw * k, h = sh * k; cx.drawImage(src, (W - w) / 2, (H - h) / 2, w, h); }
 function irA(v, t){
@@ -363,7 +393,8 @@ function planear1(o){
     if (!o.cine) { tAct2 = segs.find(function(q){ return q.sec === 'rapido'; }) ? segs.find(function(q){ return q.sec === 'rapido'; }).start : tAct2; var s3 = segs.find(function(q){ return q.sec === 'calma'; }); if (s3) tAct3 = s3.start; } else { var s4 = segs.find(function(q){ return q.sec === 'tarjeta'; }), s5 = segs.find(function(q){ return q.titulo; }); if (s4) tAct2 = s4.start; if (s5) tAct3 = s5.start; }
   }
   // Transiciones
-  var trs = [], prev = '', rec = [], tipo, d, hayPrev = false;
+  var trs = [], prev = '', rec = [], tipo, d, hayPrev = false, iCamb = -1;
+  if (o.tCambio != null && o.tCambio > 1) { var bdC = 1e9; for (i = 0; i < segs.length - 1; i++) { var sb = segs[i + 1]; if (sb.titulo || sb.card || segs[i].card) continue; var ddC = Math.abs(sb.start - o.tCambio); if (ddC < bdC) { bdC = ddC; iCamb = i; } } if (bdC > 4) iCamb = -1; }
   for (i = 0; i < segs.length - 1; i++) {
     var a = segs[i], b = segs[i + 1], dm = Math.min(a.dur, b.dur);
     if (b.titulo) tipo = o.reels ? 'fundido' : 'quemado';
@@ -381,6 +412,7 @@ function planear1(o){
     }
     else if (a.sec === 'rapido' && b.sec === 'calma') tipo = R() < .6 ? 'fuga' : 'fundido';
     else tipo = 'fundido';
+    if (i === iCamb) tipo = o.reels ? 'flashSuave' : (o.cine ? 'quemado' : 'flash'); // el video también marca el cambio de canción
     d = tipo === 'corte' ? 0 : Math.min(TRANS[tipo].d, dm * (b.sec === 'rapido' && a.sec === 'rapido' ? .5 : .8));
     if (o.reels && tipo === 'fundido' && b.sec === 'rapido' && !b.titulo) d = Math.min(d, .45);
     if (o.pulsos && d > 0 && a.sec === 'rapido' && b.sec === 'rapido') d = Math.min(d, Math.max(.12, beat * .55));
@@ -399,6 +431,7 @@ function planear(o){
   for (var k in o) o2[k] = o[k];
   for (q = 0; q < 8; q++) { o2.total = T; P = planear1(o2); if (!P.agotado || T <= 10) break; T = Math.max(10, T * .88); }
   P.pedido = T0; P.aviso = '';
+  if (!P.agotado && P.total > T0 + .05) { var exc = P.total - T0, lsg = P.segs[P.segs.length - 1]; if (lsg && !lsg.card && lsg.dur - exc >= 1.2) { lsg.dur -= exc; P.total -= exc; P.tCierre -= exc; P.trs.forEach(function(x){ if (x.b === -1) x.t -= exc; }); } } // nunca pasa de lo pedido
   var usable = Math.round(P.total);
   if (P.agotado) P.aviso = 'Con el material subido no alcanza ni para ' + Math.round(T) + ' s sin repetir. Se repiten algunos trozos; agrega más clips para evitarlo.';
   else if (T < T0 - .5) P.aviso = 'Con el material subido el máximo sin repetir es de ' + usable + ' s (pediste ' + Math.round(T0) + ' s). Se ajustó la duración.';
@@ -614,10 +647,14 @@ async function crearEscena(o){
     var dibujar = function(c2){ c2.save(); xf(c2); if (fr) { c2.filter = (color ? FILTRO : '') + EXF + ef || 'none'; c2.drawImage(fr, 0, 0); c2.filter = 'none'; if (marcoF[k] > .02 && marcoB[k]) { c2.globalAlpha = marcoF[k]; c2.filter = (color ? FILTRO : '') + EXF + ef || 'none'; c2.drawImage(marcoB[k], 0, 0); c2.filter = 'none'; c2.globalAlpha = 1; } } c2.restore(); };
     // Capa 1: video de fondo (con color vibrante y tinte cálido en las altas luces)
     dibujar(cx);
-    if (color) { cx.save(); cx.globalCompositeOperation = 'soft-light'; cx.fillStyle = TINTE; cx.fillRect(0, 0, W, H); cx.restore(); }
+    var mp = null; if (fr && (color || (o.cine && !o.reels))) { try { mp = mascaraPiel(fr, W, H); } catch (e) { mp = null; } }
+    if (color) {
+      capaPiel(cx, W, H, mp, function(c2){ c2.fillStyle = TINTE; c2.fillRect(0, 0, W, H); }, 'soft-light', 1, xf, 'fuera');
+      if (mp && fr) capaPiel(cx, W, H, mp, function(c2){ c2.save(); xf(c2); c2.filter = EXF.trim() || 'none'; c2.drawImage(fr, 0, 0); c2.restore(); }, 'source-over', .62, xf, 'dentro'); // la piel vuelve a su color natural
+    }
     if (o.cine && !o.reels) { // color de cine: sombras verde azulado, luces cálidas
-      cx.save(); cx.globalCompositeOperation = 'soft-light'; cx.fillStyle = 'rgba(8,92,112,.5)'; cx.fillRect(0, 0, W, H);
-      cx.globalCompositeOperation = 'multiply'; var gg = cx.createLinearGradient(0, 0, 0, H); gg.addColorStop(0, 'rgb(196,218,222)'); gg.addColorStop(1, 'rgb(240,210,182)'); cx.fillStyle = gg; cx.fillRect(0, 0, W, H); cx.restore();
+      capaPiel(cx, W, H, mp, function(c2){ c2.fillStyle = 'rgba(8,92,112,.5)'; c2.fillRect(0, 0, W, H); }, 'soft-light', 1, xf, 'fuera');
+      capaPiel(cx, W, H, mp, function(c2){ var gg = c2.createLinearGradient(0, 0, 0, H); gg.addColorStop(0, 'rgb(206,224,228)'); gg.addColorStop(1, 'rgb(246,234,224)'); c2.fillStyle = gg; c2.fillRect(0, 0, W, H); }, 'multiply', 1, xf, 'fuera');
     }
     if (s.sec === 'intro') {
       var nm = k === 0 ? o.nombre1 : o.nombre2, et = k === 0 ? o.etq1 : o.etq2;

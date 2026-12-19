@@ -220,7 +220,7 @@ body.cp .tabs{top:auto}
     if (i < L.length) { t.dataset.i = i; t.src = 'imagenes/' + t.dataset.n + L[i]; } else t.style.visibility = 'hidden';
   }, true);
   function ilus(n){ return '<img class="il" data-n="' + n + '" data-i="0" src="imagenes/' + n + exts(n)[0] + '" alt="">'; }
-  function post(path, body){ return fetch(W + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function(r){ return r.text().then(function(t){ try { return JSON.parse(t); } catch(e) { throw new Error('respuesta inesperada, código ' + r.status); } }); }); }
+  function post(path, body){ if (acc.x) body = Object.assign({}, body, { sel: acc.x }); return fetch(W + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function(r){ return r.text().then(function(t){ try { return JSON.parse(t); } catch(e) { throw new Error('respuesta inesperada, código ' + r.status); } }); }); }
   function url(t, dl){ return W + '/api/img?t=' + encodeURIComponent(t) + (dl ? '&dl=1&v=' + visitor : ''); }
   function aviso(t){ var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(function(){ d.remove(); }, 4000); }
   function fechaLarga(s){
@@ -276,7 +276,7 @@ body.cp .tabs{top:auto}
   }
 
   function abrir(c, silencioso){
-    c = (c || '').trim(); if (!c && !acc.t && !acc.s) return;
+    c = (c || '').trim(); if (!c && !acc.t && !acc.s && !acc.x) return;
     var btn = $('#go'); btn.disabled = true; btn.textContent = 'Entrando…'; $('#err').textContent = ''; $('#ilErr').innerHTML = '';
     post('/api/client/open', { code: c, token: acc.t, scene: acc.s, visitor: visitor }).then(function(d){
       if (!d.ok) {
@@ -288,7 +288,7 @@ body.cp .tabs{top:auto}
         $('#err').textContent = exp ? 'Esta galería ya expiró. Escríbeme y la reactivo.' : d.error === 'sin_publicar' ? 'Esta galería todavía no está publicada.' : d.error === 'servidor' ? 'La galería tuvo un problema técnico (servidor). Inténtalo en unos minutos.' : 'El código no es correcto. Revisa que esté escrito igual que te lo envié.';
         $('#ilErr').innerHTML = ilus(exp ? 'galeria-expirada' : 'enlace-no-valido'); return;
       }
-      codigo = c; escribir('age-codigo-cliente', ''); escribir('age-acceso', JSON.stringify({ t: acc.t, s: acc.s, c: c }));
+      codigo = c; escribir('age-codigo-cliente', ''); escribir('age-acceso', JSON.stringify({ t: acc.t, s: acc.s, x: acc.x, c: c }));
       G = d.galeria; E = d.estudio; fotos = d.fotos || []; favs = new Set(d.favoritas || []); imps = new Set(d.impresiones || []); tab = G.estado === 'delivered' && fin().length ? 'finales' : 'todas'; escSel = '';
       document.title = G.titulo;
       $('#est').textContent = E && E.studio_name ? E.studio_name : '';
@@ -519,15 +519,16 @@ body.cp .tabs{top:auto}
     }).catch(function(){ aviso('No se pudo enviar tu selección. Inténtalo de nuevo.'); });
   });
   $('#volver').addEventListener('click', function(){ mostrar('galeria'); });
-  $('#salir').addEventListener('click', function(){ escribir('age-codigo-cliente', ''); escribir('age-acceso', ''); acc = { t: '', c: '', s: '' }; codigo = ''; $('#cod').value = ''; history.replaceState(null, '', location.pathname); mostrar('acceso'); });
+  $('#salir').addEventListener('click', function(){ escribir('age-codigo-cliente', ''); escribir('age-acceso', ''); acc = { t: '', c: '', s: '', x: '' }; codigo = ''; $('#cod').value = ''; history.replaceState(null, '', location.pathname); mostrar('acceso'); });
   $('#fa').addEventListener('submit', function(e){ e.preventDefault(); abrir($('#cod').value); });
 
-  var qs = new URLSearchParams(location.search), gt = qs.get('g'), gs = qs.get('s'), gc = qs.get('c'), guardado = null;
+  var qs = new URLSearchParams(location.search), gt = qs.get('g'), gs = qs.get('s'), gx = qs.get('x'), gc = qs.get('c'), guardado = null;
   try { guardado = JSON.parse(leer('age-acceso') || 'null'); } catch (e) {}
-  if (gs) { acc.s = gs; abrir(guardado && guardado.s === gs ? guardado.c : '', false); }
+  if (gx) { acc.x = gx; abrir(guardado && guardado.x === gx ? guardado.c : '', false); }
+  else if (gs) { acc.s = gs; abrir(guardado && guardado.s === gs ? guardado.c : '', false); }
   else if (gt) { acc.t = gt; abrir(guardado && guardado.t === gt ? guardado.c : '', false); }
   else if (gc) { $('#cod').value = gc; abrir(gc, false); }
-  else if (guardado && (guardado.t || guardado.s || guardado.c)) { acc.t = guardado.t || ''; acc.s = guardado.s || ''; $('#cod').value = guardado.c || ''; abrir(guardado.c || '', true); }
+  else if (guardado && (guardado.t || guardado.s || guardado.x || guardado.c)) { acc.t = guardado.t || ''; acc.s = guardado.s || ''; acc.x = guardado.x || ''; $('#cod').value = guardado.c || ''; abrir(guardado.c || '', true); }
   else if (leer('age-codigo-cliente')) { $('#cod').value = leer('age-codigo-cliente'); abrir(leer('age-codigo-cliente'), true); }
   else mostrar('acceso');
 })();
